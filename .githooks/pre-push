@@ -53,9 +53,9 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     base="$remote_sha"
   fi
   if [ -n "$base" ]; then
-    changed+=$'\n'"$(git diff --name-only "$base" "$local_sha" 2>/dev/null || true)"
+    changed+=$'\n'"$(git -c core.quotepath=false diff --name-only "$base" "$local_sha" 2>/dev/null || true)"
   else
-    changed+=$'\n'"$(git diff --name-only "$local_sha" 2>/dev/null || true)"
+    changed+=$'\n'"$(git -c core.quotepath=false diff --name-only "$local_sha" 2>/dev/null || true)"
   fi
 done
 
