@@ -95,6 +95,8 @@ class PointLogModel extends Model
      *
      * pending(결제창이 떠 있는 중)도 숨기지 않는다 — 잔액은 이미 차감된
      * 상태라 숨기면 "잔액은 줄었는데 내역이 없다"가 된다.
+     *
+     * @return \CodeIgniter\Database\BaseBuilder<\CodeIgniter\Database\MySQLi\Connection>
      */
     private function visibleForUser(int $userId): \CodeIgniter\Database\BaseBuilder
     {

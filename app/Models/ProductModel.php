@@ -224,7 +224,11 @@ class ProductModel extends Model
             ->get()->getResultArray();
     }
 
-    /** @return array{items: array<int, array<string, mixed>>, total: int, totalPages: int, currentPage: int, perPage: int} */
+    /**
+     * @param \CodeIgniter\Database\BaseBuilder<\CodeIgniter\Database\MySQLi\Connection> $builder
+     *
+     * @return array{items: array<int, array<string, mixed>>, total: int, totalPages: int, currentPage: int, perPage: int}
+     */
     private function buildPage(\CodeIgniter\Database\BaseBuilder $builder, int $page, int $perPage): array
     {
         // DB Builder는 배열 기반 상태라 clone이 안전함 (Model clone과 달리 DB 커넥션을 통한 상태 공유 없음)
