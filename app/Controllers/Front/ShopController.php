@@ -347,9 +347,6 @@ class ShopController extends BaseController
         if (isset($uploadFiles['images'])) {
             $fileList = is_array($uploadFiles['images']) ? $uploadFiles['images'] : [$uploadFiles['images']];
             foreach (array_slice($fileList, 0, 3) as $file) {
-                if (! ($file instanceof \CodeIgniter\HTTP\Files\UploadedFile)) {
-                    continue;
-                }
                 if (! $file->isValid()) {
                     continue;
                 }

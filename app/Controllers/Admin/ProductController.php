@@ -1092,6 +1092,8 @@ class ProductController extends BaseController
     /**
      * 추가구성상품 후보/표시 목록이 공통으로 쓰는 조회 빌더.
      * addonSearch()·addonProductsFor() 양쪽에서 이어서 조건을 붙여 사용한다.
+     *
+     * @return \CodeIgniter\Database\BaseBuilder<\CodeIgniter\Database\MySQLi\Connection>
      */
     private function addonProductBuilder(): \CodeIgniter\Database\BaseBuilder
     {

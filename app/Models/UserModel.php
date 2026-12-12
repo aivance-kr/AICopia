@@ -24,6 +24,8 @@ class UserModel extends Model
      *
      * 탈퇴 시 users 행은 삭제하지 않고 마스킹만 하므로, 필터를 걸지 않으면
      * '탈퇴회원' 닉네임의 행이 일반 회원 목록에 그대로 섞인다.
+     *
+     * @return \CodeIgniter\Database\BaseBuilder<\CodeIgniter\Database\MySQLi\Connection>
      */
     public function activeBuilder(): \CodeIgniter\Database\BaseBuilder
     {
