@@ -54,7 +54,11 @@ class SalesController extends BaseController
         'payco'         => 'PAYCO',
     ];
 
-    /** 매출 집계 공통 base 쿼리 (결제완료 주문 + 매입원가 조인). */
+    /**
+     * 매출 집계 공통 base 쿼리 (결제완료 주문 + 매입원가 조인).
+     *
+     * @return \CodeIgniter\Database\BaseBuilder<\CodeIgniter\Database\MySQLi\Connection>
+     */
     private function baseSalesQuery(\CodeIgniter\Database\BaseConnection $db, string $from, string $to, string $keyword = ''): \CodeIgniter\Database\BaseBuilder
     {
         $paidPaymentSql = "
@@ -93,6 +97,8 @@ class SalesController extends BaseController
     /**
      * 기간별 매출 집계 (GMV = total_amount, 실매출 = payable_amount).
      *
+     * @param \CodeIgniter\Database\BaseBuilder<\CodeIgniter\Database\MySQLi\Connection> $base
+     *
      * @return array<int, array<string, mixed>>
      */
     private function salesPeriodRows(\CodeIgniter\Database\BaseBuilder $base, string $period): array
@@ -119,6 +125,8 @@ class SalesController extends BaseController
     /**
      * 결제수단별 집계.
      *
+     * @param \CodeIgniter\Database\BaseBuilder<\CodeIgniter\Database\MySQLi\Connection> $base
+     *
      * @return array<int, array<string, mixed>>
      */
     private function salesMethodRows(\CodeIgniter\Database\BaseBuilder $base): array
@@ -133,6 +141,8 @@ class SalesController extends BaseController
 
     /**
      * 기간 요약 집계.
+     *
+     * @param \CodeIgniter\Database\BaseBuilder<\CodeIgniter\Database\MySQLi\Connection> $base
      *
      * @return array<string, mixed>
      */

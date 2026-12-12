@@ -1562,6 +1562,7 @@ class OrderModel extends Model
         return $this->refundPendingBuilder()->where('o.id', $orderId)->get()->getRowArray();
     }
 
+    /** @return \CodeIgniter\Database\BaseBuilder<\CodeIgniter\Database\MySQLi\Connection> */
     private function refundPendingBuilder(): \CodeIgniter\Database\BaseBuilder
     {
         return $this->db->table('orders o')
