@@ -22,7 +22,7 @@ concurrency:
 jobs:
   deploy:
     name: 운영 배포 (수동 승인)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, docker]
     # 이 environment에 Required reviewers를 설정하면 승인 게이트가 된다.
     environment:
       name: production
