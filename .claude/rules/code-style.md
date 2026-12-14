@@ -1,3 +1,9 @@
+---
+paths:
+  - "app/**/*.php"
+  - "tests/**/*.php"
+---
+
 # 코딩 표준 & 스타일
 
 > 보안 관련 규칙(입력 검증·XSS·CSRF·시크릿·업로드)은 [security.md](security.md) 참조.
