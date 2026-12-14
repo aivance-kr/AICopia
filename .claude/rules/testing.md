@@ -1,3 +1,9 @@
+---
+paths:
+  - "tests/**"
+  - "phpunit.xml*"
+---
+
 # 개발 품질 게이트 (필수)
 
 커밋·PR 전에 아래를 통과시킵니다. 한 번에 `composer check`(= cs + analyse + test).
