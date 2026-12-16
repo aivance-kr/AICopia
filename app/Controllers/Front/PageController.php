@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Controllers\Front;
 
 use App\Controllers\BaseController;
+use App\Libraries\InquirySpamGuard;
 use App\Libraries\Mailer;
 use App\Models\InquiryModel;
 use App\Models\PageModel;
 
 class PageController extends BaseController
 {
+    private const INQUIRY_SUCCESS_MESSAGE = '문의가 접수되었습니다. 빠른 시일 내에 답변드리겠습니다.';
+
     private readonly PageModel $pageModel;
 
     public function __construct()
@@ -36,7 +39,12 @@ class PageController extends BaseController
             default   => 'pages/default',
         };
 
-        return $this->render($viewFile, ['page' => $page]);
+        // 문의 폼 시간 함정용 서명 토큰 (렌더 시각 HMAC)
+        $extra = $page['layout'] === 'contact'
+            ? ['inquiryToken' => InquirySpamGuard::create()->issueToken()]
+            : [];
+
+        return $this->render($viewFile, ['page' => $page] + $extra);
     }
 
     /**
@@ -52,6 +60,21 @@ class PageController extends BaseController
 
         if (! $this->validate($rules)) {
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
+        }
+
+        // 스팸 판정은 DB insert·Slack·이메일·AI 분류 전에. 봇에게는 성공과 동일하게 응답한다.
+        $spamReason = InquirySpamGuard::create()->judge(
+            (array) $this->request->getPost(),
+            $this->request->getIPAddress(),
+        );
+        if ($spamReason !== null) {
+            // 사유 코드와 IP만 기록한다(개인정보 원문 금지).
+            log_message('notice', 'inquiry spam blocked: reason={reason} ip={ip}', [
+                'reason' => $spamReason,
+                'ip'     => $this->request->getIPAddress(),
+            ]);
+
+            return redirect()->back()->with('success', self::INQUIRY_SUCCESS_MESSAGE);
         }
 
         $inquiryId = (int) new InquiryModel()->insert([
@@ -88,7 +111,7 @@ class PageController extends BaseController
             ]);
         }
 
-        return redirect()->back()->with('success', '문의가 접수되었습니다. 빠른 시일 내에 답변드리겠습니다.');
+        return redirect()->back()->with('success', self::INQUIRY_SUCCESS_MESSAGE);
     }
 
 }
