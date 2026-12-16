@@ -1,5 +1,12 @@
 <form method="post" action="/inquiry/submit" class="needs-validation" novalidate>
     <?= csrf_field() ?>
+    <?php // 스팸 방어: 허니팟(화면 밖 배치, 사람은 못 봄) + 렌더 시각 서명 토큰(3초 미만 제출 차단) ?>
+    <div style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;" aria-hidden="true">
+        <label>웹사이트 주소
+            <input type="text" name="website_url" value="" tabindex="-1" autocomplete="off" aria-hidden="true">
+        </label>
+    </div>
+    <input type="hidden" name="form_token" value="<?= esc($inquiryToken ?? '') ?>">
     <?php if (session()->has('errors')): ?>
     <div class="alert alert-danger">
         <?php foreach (session('errors') as $e): ?><div><?= esc($e) ?></div><?php endforeach; ?>
