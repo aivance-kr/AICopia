@@ -125,7 +125,7 @@ composer check
 ## CI/CD
 
 - GitHub Actions CI는 `main` 대상 PR에서만 실행하며 GitHub 호스팅 러너(`ubuntu-latest`)를 사용한다.
-- CI의 MySQL 컨테이너는 호스트 포트 13306을 사용하고, 테스트는 `composer test:parallel`로 실행한다.
+- CI의 MySQL 컨테이너는 실행별 전용 네트워크에 띄우고, 테스트는 `composer test:parallel`로 실행한다.
 - `main` 머지는 SSH 배포로 이어진다. `dev → main` PR은 추가 승인 게이트 없이 즉시 배포될 수 있으므로 신중히 머지한다.
 - 일반 배포는 DB 마이그레이션을 실행하지 않는다. 필요한 경우에만 배포 workflow를 `run_migration = true`로 수동 실행한다.
 - 운영 마이그레이션 전에는 백업·복구 방법을 확인한다.
