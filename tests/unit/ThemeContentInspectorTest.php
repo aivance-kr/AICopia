@@ -10,6 +10,8 @@ use FilesystemIterator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
+use ReflectionClass;
+use ReflectionFunction;
 use SplFileInfo;
 use ZipArchive;
 
@@ -99,6 +101,72 @@ final class ThemeContentInspectorTest extends CIUnitTestCase
      */
     public static function dangerousViewProvider(): iterable
     {
+        yield 'renderString' => ['<?php $this->renderString(\'x\');'];
+
+        yield '다른 객체의 renderString' => ['<?php $renderer->renderString(\'x\');'];
+
+        yield '$this 를 변수에 담기' => ['<?php $v = $this; $v->render(\'x\');'];
+
+        yield '서비스로 렌더러 얻기' => ['<?php service(\'renderer\')->render(\'x\');'];
+
+        yield '문자열 뒤에 붙인 (...)' => ['<?php array_map(\'sys\' . \'tem\' . trim(...), [\'id\']);'];
+
+        yield '클로저 뒤에 이어진 식(콜백)' => ['<?php array_map(function () {} ? \'system\' : 1, [\'id\']);'];
+
+        yield '클로저 뒤에 이어진 식(대입)' => ['<?php $f = function () {} ? \'system\' : 1; $f(\'id\');'];
+
+        yield '다른 뷰가 넘긴 값(if)' => ['<?php if (0) { $f = fn () => 1; } $f(\'id\');'];
+
+        yield '다른 뷰가 넘긴 값(if:)' => ['<?php if (0): $a = 1; $f = fn () => 1; endif; $f(\'id\');'];
+
+        yield '다른 뷰가 넘긴 값(else:)' => ['<?php if (1): $a = 1; else: $f = fn () => 1; endif; $f(\'id\');'];
+
+        yield '다른 뷰가 넘긴 값(switch)' => ['<?php switch (1) { case 0: $a = 1; $f = fn () => 1; case 1: $f(\'id\'); }'];
+
+        yield '다른 뷰가 넘긴 값(삼항)' => ['<?php $c ? 1 : $f = fn () => 1; $f(\'id\');'];
+
+        yield '다른 뷰가 넘긴 값(for)' => ['<?php for (; 0; $f = fn () => 1) { } $f(\'id\');'];
+
+        yield '다른 뷰가 넘긴 값(goto)' => ['<?php goto x; $f = fn () => 1; x: $f(\'id\');'];
+
+        yield '허용되지 않은 정적 메서드 콜백' => ['<?php array_map(\Config\Services::renderer(...), [1]);'];
+
+        yield '압축 파일 함수' => ['<?php gzopen(\'a.php\', \'w\');'];
+
+        yield '이미지 저장 함수' => ['<?php imagebmp($x, \'a.php\');'];
+
+        yield '확장자가 있는 뷰 이름' => ['<?= view(\'../../../public/uploads/a.jpg\') ?>'];
+
+        yield '변수 뷰 이름' => ['<?= $this->include($name) ?>'];
+
+        yield '뷰 이름 이어 붙이기' => ['<?= $this->include(\'a\' . \'/../x.jpg\') ?>'];
+
+        yield '원격 경로 확인' => ['<?php getimagesize(\'http://127.0.0.1/\');'];
+
+        yield 'use 별칭' => ['<?php use App\\Models\\UserModel as PostModel; new PostModel();'];
+
+        yield 'use 여러 개' => ['<?php use App\\Models\\PostModel, ReflectionFunction as R; new R(\'system\');'];
+
+        yield 'use 묶음' => ['<?php use Config\\{Database as D}; D::connect();'];
+
+        yield '허용되지 않은 모델' => ['<?php new \\App\\Models\\UserModel();'];
+
+        yield '모델 쓰기' => ['<?php (new \\App\\Models\\PostModel())->delete(1);'];
+
+        yield '설정 읽기' => ['<?php config(\'Database\')->default;'];
+
+        yield '서비스 정적 호출' => ['<?php \\Config\\Services::curlrequest();'];
+
+        yield '문자열 클래스' => ['<?php \'PDO\'::connect(\'x\');'];
+
+        yield '세션 변경' => ['<?php session()->set(\'role\', \'admin\');'];
+
+        yield '세션 배열' => ['<?php $_SESSION[\'role\'] = \'admin\';'];
+
+        yield '익명 클래스' => ['<?php new class () { };'];
+
+        yield '네임스페이스 함수' => ['<?php Foo\\system(\'id\');'];
+
         yield '명령 실행' => ['<?php system("id");'];
 
         yield '대소문자·전역 이름' => ['<?php \SyStEm("id");'];
@@ -248,14 +316,67 @@ final class ThemeContentInspectorTest extends CIUnitTestCase
         $this->assertNotNull($this->inspect($files));
     }
 
+    #[DataProvider('provideRejectsAmbiguousEntryName')]
+    public function testRejectsAmbiguousEntryName(string $name): void
+    {
+        $error = $this->inspect([$name => '']);
+
+        $this->assertNotNull($error);
+        $this->assertStringContainsString('잘못된 경로', $error);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideRejectsAmbiguousEntryName(): iterable
+    {
+        yield '현재 폴더' => ['./views/a.php'];
+
+        yield '가운데 현재 폴더' => ['views/./a.php'];
+
+        yield '빈 폴더 이름' => ['views//a.php'];
+
+        yield '절대 경로' => ['/views/a.php'];
+
+        yield '상위 폴더' => ['public/../views/a.php'];
+
+        yield '대문자' => ['Views/a.php'];
+
+        yield '역슬래시' => ['views\\a.php'];
+
+        yield '제어 문자' => ["views/a\n.php"];
+    }
+
+    /**
+     * 콜백을 받는 함수가 허용 목록에 섞이면 `이름('system')` 으로 검사를 우회할 수 있다.
+     */
+    public function testAllowedFunctionsDoNotTakeCallbacks(): void
+    {
+        $allowed = (new ReflectionClass(ThemeContentInspector::class))->getConstant('ALLOWED_FUNCTIONS');
+        $this->assertIsArray($allowed);
+
+        foreach ($allowed as $name) {
+            if (! function_exists($name) || ! (new ReflectionFunction($name))->isInternal()) {
+                continue;
+            }
+
+            foreach ((new ReflectionFunction($name))->getParameters() as $parameter) {
+                $this->assertStringNotContainsString('callable', (string) $parameter->getType(), $name);
+            }
+        }
+    }
+
     public function testAcceptsKnownClosureCalls(): void
     {
         $view = <<<'PHP'
             <?php
             $label = static fn (string $v): string => esc($v);
             $wrap  = static function (string $v) use ($label): string { return $label($v); };
+            $flags = array_map(\App\Libraries\BoardSkin::isNew(...), $rows);
             $by    = static fn (array $a, array $b): int => $a['n'] <=> $b['n'];
             usort($rows, $by);
+            foreach ($rows as $row) { $cell = static fn (string $v): string => esc($v); echo $cell('x'); }
+            if ($rows): $head = static fn (): string => 'h'; echo $head(); endif;
             echo $wrap('a'), $urlFor->__invoke(1), implode(',', array_map('trim', $names)), "$name(1)";
             PHP;
 

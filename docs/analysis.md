@@ -481,7 +481,7 @@ delivered → exchange_requested
 | 이중 결제 | `payments.pg_tid` UNIQUE 제약 |
 | 재고 경쟁 | `SELECT FOR UPDATE` 비관적 잠금 |
 | Zip-slip | 테마 ZIP 업로드 시 `..` / `/` 시작 경로 차단 |
-| 테마 내용 검사 | `ThemeContentInspector` — 위험한 PHP 함수·구문, 위장 이미지·폰트, 스크립트가 든 SVG 차단 (격리는 아님) |
+| 테마 내용 검사 | `ThemeContentInspector` — 허용 목록에 없는 PHP 함수·메서드·클래스, 위장 이미지·폰트, 스크립트가 든 SVG 차단 (격리는 아님) |
 | SQL Injection | Query Builder + 바인딩만 사용 (raw SQL 금지) |
 | XSS | 뷰 출력 전부 `esc()` 처리 |
 | 접속 로그 | `StatsFilter`가 모든 요청에서 `access_logs` 기록 |

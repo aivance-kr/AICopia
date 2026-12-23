@@ -16,8 +16,8 @@ use ZipArchive;
  * 뷰(PHP)는 문법과 위험한 코드를, 정적 파일은 확장자와 실제 내용이 맞는지를 본다.
  * 경로·확장자·필수 파일 검사는 호출하는 쪽(SettingController::uploadTheme)이 맡는다.
  *
- * 금지 목록 방식이라 악의적인 코드를 완전히 막는 샌드박스는 아니다.
- * 테마 뷰는 서버에서 실행되므로 믿을 수 있는 테마만 올려야 한다.
+ * 뷰에서 쓸 수 있는 함수·메서드·클래스는 허용 목록으로 정한다. 테마에 새 헬퍼가 필요하면 목록에 추가한다.
+ * 그래도 샌드박스는 아니다. 뷰는 서버에서 실행되고 모델로 DB 를 읽을 수 있으므로 믿을 수 있는 테마만 올려야 한다.
  */
 final class ThemeContentInspector
 {
@@ -26,46 +26,99 @@ final class ThemeContentInspector
     public const MAX_TOTAL_BYTES = 30 * 1024 * 1024;
 
     /**
-     * 테마 뷰에서 부를 수 없는 함수(소문자)
+     * 테마 뷰에서 부를 수 있는 함수(소문자). 여기 없는 함수는 모두 막는다.
+     *
+     * 파일·명령·네트워크·설정에 닿는 함수와, 콜백을 받지만 CALLBACK_FUNCTIONS 에 없는 함수는 넣지 않는다.
      */
-    private const DENIED_FUNCTIONS = [
-        // 명령·코드 실행
-        'exec', 'shell_exec', 'system', 'passthru', 'popen', 'proc_open', 'pcntl_exec', 'pcntl_fork',
-        'assert', 'create_function', 'dl', 'mail', 'command',
-        // 간접 호출
-        'call_user_func', 'call_user_func_array', 'forward_static_call', 'forward_static_call_array',
-        'func_overload', 'register_shutdown_function', 'register_tick_function', 'spl_autoload_register',
-        'set_error_handler', 'set_exception_handler', 'extract', 'parse_str',
-        'filter_var', 'filter_var_array', 'filter_input', 'filter_input_array', 'preg_replace_callback_array',
-        'mb_ereg_replace_callback', 'iterator_apply', 'header_register_callback', 'session_set_save_handler',
-        'array_udiff', 'array_udiff_assoc', 'array_udiff_uassoc', 'array_diff_ukey', 'array_diff_uassoc',
-        'array_uintersect', 'array_uintersect_assoc', 'array_uintersect_uassoc', 'array_intersect_ukey',
-        'array_intersect_uassoc',
-        // 파일 읽기·쓰기
-        'file_get_contents', 'file_put_contents', 'file', 'fopen', 'readfile', 'fpassthru', 'tmpfile',
-        'tempnam', 'copy', 'rename', 'unlink', 'mkdir', 'rmdir', 'chmod', 'chown', 'chgrp', 'touch',
-        'symlink', 'link', 'readlink', 'glob', 'scandir', 'opendir', 'dir', 'move_uploaded_file',
-        'highlight_file', 'show_source', 'php_strip_whitespace', 'parse_ini_file', 'simplexml_load_file',
-        'error_log', 'imagepng', 'imagejpeg', 'imagegif', 'imagewebp', 'write_file', 'delete_files', 'directory_map', 'directory_mirror', 'get_filenames',
-        // 네트워크
-        'curl_init', 'curl_exec', 'curl_multi_exec', 'fsockopen', 'pfsockopen', 'stream_socket_client',
-        'stream_socket_server', 'stream_context_create', 'socket_create', 'ftp_connect',
-        // 난독화 해제
-        'base64_decode', 'gzinflate', 'gzuncompress', 'gzdecode', 'str_rot13', 'convert_uudecode',
-        'hex2bin', 'unserialize',
-        // 서버 설정·비밀 값
-        'phpinfo', 'getenv', 'putenv', 'env', 'ini_set', 'ini_get_all', 'ini_alter', 'set_include_path',
-        'get_defined_vars', 'get_defined_constants', 'db_connect',
+    private const ALLOWED_FUNCTIONS = [
+        // 문자열
+        'addslashes', 'bin2hex', 'chr', 'explode', 'html_entity_decode', 'htmlentities', 'htmlspecialchars',
+        'htmlspecialchars_decode', 'implode', 'join', 'lcfirst', 'ltrim', 'mb_convert_case', 'mb_str_pad',
+        'mb_str_split', 'mb_strimwidth', 'mb_stripos', 'mb_strlen', 'mb_strpos', 'mb_strrpos', 'mb_strtolower',
+        'mb_strtoupper', 'mb_strwidth', 'mb_substr', 'mb_substr_count', 'nl2br', 'number_format', 'ord',
+        'preg_match', 'preg_match_all', 'preg_quote', 'preg_replace', 'preg_split', 'printf', 'rtrim', 'sprintf',
+        'str_contains', 'str_ends_with', 'str_ireplace', 'str_pad', 'str_repeat', 'str_replace', 'str_split',
+        'str_starts_with', 'strcasecmp', 'strcmp', 'strip_tags', 'stripos', 'strlen', 'strnatcasecmp',
+        'strnatcmp', 'strncmp', 'strpos', 'strrev', 'strrpos', 'strstr', 'strtolower', 'strtoupper', 'strtr',
+        'substr', 'substr_count', 'trim', 'ucfirst', 'ucwords', 'vsprintf', 'wordwrap',
+        // 배열
+        'array_chunk', 'array_column', 'array_combine', 'array_count_values', 'array_diff', 'array_diff_key',
+        'array_fill', 'array_fill_keys', 'array_flip', 'array_intersect', 'array_intersect_key',
+        'array_is_list', 'array_key_exists', 'array_key_first', 'array_key_last', 'array_keys', 'array_merge',
+        'array_pad', 'array_pop', 'array_product', 'array_push', 'array_rand', 'array_replace', 'array_reverse',
+        'array_search', 'array_shift', 'array_slice', 'array_splice', 'array_sum', 'array_unique',
+        'array_unshift', 'array_values', 'arsort', 'asort', 'count', 'current', 'end', 'in_array', 'key',
+        'krsort', 'ksort', 'next', 'prev', 'range', 'reset', 'rsort', 'shuffle', 'sort',
+        // 숫자·형식·날짜
+        'abs', 'ceil', 'floor', 'fmod', 'intdiv', 'max', 'min', 'mt_rand', 'rand', 'random_int', 'round',
+        'boolval', 'floatval', 'intval', 'strval', 'is_array', 'is_bool', 'is_float', 'is_int', 'is_null',
+        'is_numeric', 'is_object', 'is_string', 'ctype_alnum', 'ctype_alpha', 'ctype_digit',
+        'checkdate', 'date', 'gmdate', 'microtime', 'mktime', 'strtotime', 'time',
+        // 인코딩·주소·출력 버퍼
+        'base64_encode', 'crc32', 'http_build_query', 'json_decode', 'json_encode', 'md5', 'parse_url',
+        'rawurldecode', 'rawurlencode', 'sha1', 'uniqid', 'urldecode', 'urlencode', 'ob_end_clean',
+        'ob_get_clean',
+        // CodeIgniter 헬퍼
+        'anchor', 'base_url', 'character_limiter', 'csp_script_nonce', 'csp_style_nonce', 'csrf_field',
+        'csrf_hash', 'csrf_header', 'csrf_meta', 'csrf_token', 'current_url', 'ellipsize', 'esc', 'form_close',
+        'form_open', 'lang', 'old', 'previous_url', 'route_to', 'session', 'site_url', 'uri_string', 'url_is',
+        'url_title', 'url_to', 'validation_errors', 'word_limiter',
+        // 사이트 헬퍼
+        'asset_url', 'comment_html', 'content_thumb_url', 'html_lang', 'lang_switch_url', 'locale_url',
+        'mask_name', 'post_content_html', 'post_excerpt', 'post_read_minutes', 'thumb_url', 'widget_slot',
     ];
 
     /**
-     * 테마 뷰에서 쓸 수 없는 클래스(소문자). `reflection` 으로 시작하는 이름도 막는다.
+     * 첫 인자가 정해진 형태일 때만 부를 수 있는 함수(소문자)
      */
-    private const DENIED_CLASSES = [
-        'pdo', 'mysqli', 'sqlite3', 'ffi', 'phar', 'phardata', 'ziparchive', 'soapclient', 'closure',
-        'splfileobject', 'spltempfileobject', 'directoryiterator', 'filesystemiterator',
-        'recursivedirectoryiterator', 'globiterator', 'arrayobject', 'arrayiterator', 'callbackfilteriterator',
-        'simplexmlelement', 'domdocument', 'xmlreader', 'xmlwriter', 'config\database',
+    private const RESTRICTED_FUNCTIONS = [
+        'view'         => 'view',
+        'config'       => 'config',
+        'service'      => 'service',
+        'is_file'      => 'path',
+        'filemtime'    => 'path',
+        'getimagesize' => 'path',
+    ];
+
+    /**
+     * `$this` 에서 부를 수 있는 메서드(소문자)
+     */
+    private const VIEW_METHODS = ['extend', 'section', 'endsection', 'rendersection', 'include'];
+
+    /**
+     * 그 밖의 객체·클래스에서 부를 수 있는 메서드(소문자). 읽기만 하는 것만 넣는다.
+     */
+    private const ALLOWED_METHODS = [
+        '__invoke',
+        // 요청·세션·검증·페이지 나누기
+        'get', 'getget', 'getlocale', 'geturi', 'getpath', 'getsegment', 'getsegments', 'gettotalsegments',
+        'has', 'getflashdata', 'geterror', 'geterrors', 'haserror', 'links', 'simplelinks', 'makelinks',
+        'getcurrentpage', 'getpagecount', 'getperpage', 'gettotal', 'getnextpageuri', 'getpreviouspageuri',
+        // 날짜
+        'format', 'modify', 'diff', 'gettimestamp', 'settimezone', 'humanize', 'todatestring',
+        'todatetimestring', 'createfromformat', 'now', 'parse',
+        // 모델 조회
+        'countallresults', 'findall', 'getbyboard', 'join', 'listpublic', 'searchpublicbytag', 'select',
+        'titlesforposts', 'where', 'wherein', 'extractthumbnail', 'splittags', 'cancancel',
+        // 사이트 라이브러리
+        'apply', 'fields', 'firstimage', 'fromconfig', 'gascript', 'gtmbodyscript', 'gtmheadscript',
+        'headscript', 'isnew', 'isproviderusable', 'issuetoken', 'label', 'locales', 'maxbytes', 'maxlabel',
+        'organization', 'parseoptions', 'privacynotice', 'render', 'selecturl', 'token', 'tryfrom', 'website',
+    ];
+
+    /**
+     * 테마 뷰에서 쓸 수 있는 클래스(소문자, 전체 이름)
+     */
+    private const ALLOWED_CLASSES = [
+        'datetime', 'datetimeimmutable', 'datetimezone', 'dateinterval', 'codeigniter\i18n\time', 'config\i18n',
+        'app\controllers\front\newslettercontroller', 'app\controllers\front\socialauthcontroller',
+        'app\enums\childagegroup', 'app\libraries\boardskin', 'app\libraries\fileuploader',
+        'app\libraries\gradeservice', 'app\libraries\imagecaption', 'app\libraries\inquiryform',
+        'app\libraries\inquiryspamguard', 'app\libraries\newslettermailer', 'app\libraries\seohelper',
+        'app\libraries\seo\jsonldbuilder', 'app\libraries\thumbnailservice', 'app\models\boardcategorymodel',
+        'app\models\bookseriesmodel', 'app\models\brunchbookmodel', 'app\models\giftcodemodel',
+        'app\models\ordermodel', 'app\models\postcommentmodel', 'app\models\postmodel',
+        'app\models\seriesmodel', 'app\models\subscriptionmodel',
     ];
 
     /**
@@ -88,8 +141,10 @@ final class ThemeContentInspector
         'array_all'             => 1,
     ];
 
-    private const DENIED_VARIABLES = ['$GLOBALS', '$_ENV', '$_SERVER'];
-
+    private const DENIED_TOKENS = [
+        T_EVAL, T_INCLUDE, T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE, T_HALT_COMPILER, T_GLOBAL, T_GOTO,
+        T_NAMESPACE, T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM,
+    ];
     private const IMAGE_TYPES = [
         'png'  => IMAGETYPE_PNG,
         'jpg'  => IMAGETYPE_JPEG,
@@ -97,16 +152,13 @@ final class ThemeContentInspector
         'gif'  => IMAGETYPE_GIF,
         'webp' => IMAGETYPE_WEBP,
     ];
-
     private const SIGNATURES = [
         'woff'  => ['wOFF'],
         'woff2' => ['wOF2'],
         'ttf'   => ["\x00\x01\x00\x00", 'true', 'OTTO'],
         'ico'   => ["\x00\x00\x01\x00", "\x89PNG"],
     ];
-
-    private const TEXT_EXTENSIONS = ['css', 'js', 'json', 'map', 'svg'];
-
+    private const TEXT_EXTENSIONS     = ['css', 'js', 'json', 'map', 'svg'];
     private const DENIED_SVG_ELEMENTS = ['script', 'foreignobject', 'iframe', 'object', 'embed', 'handler'];
 
     /**
@@ -125,6 +177,9 @@ final class ThemeContentInspector
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $name = (string) $zip->getNameIndex($i);
 
+            if (! $this->isSafeName($name)) {
+                return '잘못된 경로입니다: ' . (string) json_encode($name, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+            }
             if (str_ends_with($name, '/')) {
                 continue;
             }
@@ -150,6 +205,19 @@ final class ThemeContentInspector
         }
 
         return null;
+    }
+
+    /**
+     * 검사한 이름과 디스크에 풀리는 경로가 달라질 수 있는 이름을 거른다(`./views/a.php`, `Views/a.php`).
+     */
+    private function isSafeName(string $name): bool
+    {
+        $segments = explode('/', str_ends_with($name, '/') ? substr($name, 0, -1) : $name);
+        $root     = strtolower($segments[0]);
+
+        return preg_match('/[\x00-\x1f\x7f\\\\:]/', $name) === 0
+            && array_intersect($segments, ['', '.', '..']) === []
+            && (! in_array($root, ['views', 'public'], true) || $root === $segments[0]);
     }
 
     /**
@@ -180,11 +248,12 @@ final class ThemeContentInspector
         $tokens = array_values(array_filter($all, static fn (PhpToken $token): bool => ! $token->isIgnorable()
             || $token->is(T_OPEN_TAG)));
         $closures = $this->closureVariables($tokens);
+        $imports  = $this->imports($tokens);
 
         foreach ($tokens as $i => $token) {
             $reason = $this->inspectConstruct($tokens, $i)
-                ?? $this->inspectCall($tokens, $i, $closures)
-                ?? $this->inspectClass($tokens, $i);
+                ?? $this->inspectClass($tokens, $i, $imports)
+                ?? $this->inspectCall($tokens, $i, $closures, $imports);
 
             if ($reason !== null) {
                 return "{$token->line}행 {$reason}";
@@ -195,68 +264,149 @@ final class ThemeContentInspector
     }
 
     /**
-     * 함수 호출이 아닌 금지 문법을 찾는다.
+     * 호출·클래스가 아닌 금지 문법을 찾는다.
      *
      * @param list<PhpToken> $tokens
      */
     private function inspectConstruct(array $tokens, int $i): ?string
     {
         $token = $tokens[$i];
-        $next  = $tokens[$i + 1] ?? null;
+
+        if ($token->is(self::DENIED_TOKENS) && ! $this->isMember($tokens, $i)) {
+            return "사용할 수 없는 구문: {$token->text}";
+        }
 
         return match (true) {
-            $token->is([T_EVAL, T_INCLUDE, T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE, T_HALT_COMPILER]) => "사용할 수 없는 구문: {$token->text}",
-            $token->text === '`' => '사용할 수 없는 구문: 백틱 명령 실행',
-            $token->text === '$', $token->is(T_DOLLAR_OPEN_CURLY_BRACES) => '사용할 수 없는 구문: 가변 변수',
-            $token->is(T_VARIABLE) && in_array($token->text, self::DENIED_VARIABLES, true)              => "사용할 수 없는 변수: {$token->text}",
-            $token->is(T_USE) && $next !== null && $next->is(T_FUNCTION)                                => '사용할 수 없는 구문: use function',
-            $token->is(T_INLINE_HTML) && preg_match('/<\?(?!xml\b)/i', $token->text) === 1              => '짧은 여는 태그(<?)는 <?php 로 바꿔야 합니다.',
-            $token->is(T_NAME_RELATIVE)                                                                 => '사용할 수 없는 구문: namespace\\ 이름',
-            $token->text === '|>'                                                                       => '사용할 수 없는 구문: 파이프 연산자(|>)',
-            $token->is(T_VARIABLE) && $next !== null && $next->is(T_DOUBLE_COLON)                       => '이름을 확인할 수 없는 클래스는 쓸 수 없습니다.',
-            default                                                                                     => null,
+            $token->text === '`'                                                           => '사용할 수 없는 구문: 백틱 명령 실행',
+            $token->text === '$', $token->is(T_DOLLAR_OPEN_CURLY_BRACES)                   => '사용할 수 없는 구문: 가변 변수',
+            $token->is(T_VARIABLE) && preg_match('/^\$(_|GLOBALS$)/', $token->text) === 1  => "사용할 수 없는 변수: {$token->text}",
+            $token->is(T_INLINE_HTML) && preg_match('/<\?(?!xml\b)/i', $token->text) === 1 => '짧은 여는 태그(<?)는 <?php 로 바꿔야 합니다.',
+            $token->is(T_NAME_RELATIVE)                                                    => '사용할 수 없는 구문: namespace\\ 이름',
+            $token->text === '|>'                                                          => '사용할 수 없는 구문: 파이프 연산자(|>)',
+            // $this 를 다른 변수에 담으면 renderString 같은 메서드를 확인할 수 없다
+            $token->is(T_VARIABLE) && $token->text === '$this' && ! (($tokens[$i + 1] ?? null)?->is(T_OBJECT_OPERATOR)
+                && $this->isCharacter($tokens[$i + 3] ?? null, '(')) => '$this 는 $this->include(...) 같은 메서드 호출로만 쓸 수 있습니다.',
+            default                                                  => null,
         };
     }
 
     /**
-     * 금지 함수 호출과, 이름을 알 수 없는 동적 호출을 찾는다.
+     * 허용 목록에 없는 클래스와, 이름을 알 수 없는 클래스를 찾는다.
      *
-     * @param list<PhpToken>      $tokens
-     * @param array<string, bool> $closures
+     * @param list<PhpToken>        $tokens
+     * @param array<string, string> $imports
      */
-    private function inspectCall(array $tokens, int $i, array $closures): ?string
+    private function inspectClass(array $tokens, int $i, array $imports): ?string
+    {
+        $token = $tokens[$i];
+
+        if ($token->is(T_USE) && ! $this->isCharacter($tokens[$i + 1] ?? null, '(')) {
+            $name = $tokens[$i + 1] ?? null;
+            if ($name === null || ! $name->is([T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED])
+                               || ! ($this->isCharacter($tokens[$i + 2] ?? null, ';') || ($tokens[$i + 2] ?? null)?->is(T_CLOSE_TAG))) {
+                return 'use 는 `use 전체\클래스이름;` 형태로 하나씩만 쓸 수 있습니다.';
+            }
+
+            return in_array($this->normalize($name->text), self::ALLOWED_CLASSES, true)
+                ? null
+                : "테마에서 허용하지 않은 클래스: {$name->text}";
+        }
+
+        $position = match (true) {
+            $token->is(T_NEW)          => $i + 1,
+            $token->is(T_DOUBLE_COLON) => $i - 1,
+            default                    => null,
+        };
+        if ($position === null) {
+            return null;
+        }
+
+        $class = $tokens[$position] ?? null;
+        if ($class === null || ! $class->is([T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED]) || $this->isMember($tokens, $position)) {
+            return '이름을 확인할 수 없는 클래스는 쓸 수 없습니다.';
+        }
+
+        return in_array($this->className($class, $imports), self::ALLOWED_CLASSES, true)
+            ? null
+            : "테마에서 허용하지 않은 클래스: {$class->text}";
+    }
+
+    /**
+     * 허용 목록에 없는 함수·메서드 호출과, 이름을 알 수 없는 동적 호출을 찾는다.
+     *
+     * @param list<PhpToken>        $tokens
+     * @param array<string, bool>   $closures
+     * @param array<string, string> $imports
+     */
+    private function inspectCall(array $tokens, int $i, array $closures, array $imports): ?string
     {
         // 문자열 안의 괄호("$name(")는 호출이 아니므로 글자가 아니라 토큰 종류로 본다
         if (! $this->isCharacter($tokens[$i + 1] ?? null, '(')) {
             return null;
         }
 
-        $token    = $tokens[$i];
-        $previous = $tokens[$i - 1] ?? null;
+        $token = $tokens[$i];
 
         if ($token->is([T_CONSTANT_ENCAPSED_STRING, T_VARIABLE]) || in_array($token->text, [')', ']', '}', '"'], true)) {
-            $isClosure = $token->is(T_VARIABLE)
-                && ($closures[$token->text] ?? false)
-                && ! ($previous?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON]) ?? false);
+            $isClosure = $token->is(T_VARIABLE) && ($closures[$token->text] ?? false) && ! $this->isMember($tokens, $i);
 
             return $isClosure || $this->isControlParenthesis($tokens, $i)
                 ? null
                 : '이름을 확인할 수 없는 동적 호출은 쓸 수 없습니다. 전달받은 클로저는 $변수->__invoke(...) 로 호출하세요.';
         }
 
-        if (! $token->is([T_STRING, T_NAME_FULLY_QUALIFIED])
-            || ($previous?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_NEW]) ?? false)) {
+        $name = $this->normalize($token->text);
+
+        if ($this->isMember($tokens, $i)) {
+            $isView = $tokens[$i - 2]->text === '$this';
+            if (! in_array($name, $isView ? self::VIEW_METHODS : self::ALLOWED_METHODS, true)) {
+                return "테마에서 허용하지 않은 메서드: {$token->text}()";
+            }
+
+            return in_array($name, ['include', 'extend'], true) ? $this->inspectFirstArgument('view', $tokens, $i + 1, $imports) : null;
+        }
+
+        if (! $token->is([T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED])
+            || (($tokens[$i - 1] ?? null)?->is([T_FUNCTION, T_NEW]) ?? false)) {
             return null;
         }
 
-        $name = $this->normalize($token->text);
-        if (in_array($name, self::DENIED_FUNCTIONS, true)) {
-            return "사용할 수 없는 함수: {$name}()";
-        }
+        return match (true) {
+            isset(self::CALLBACK_FUNCTIONS[$name])         => $this->inspectCallback($tokens, $i + 1, self::CALLBACK_FUNCTIONS[$name], $closures),
+            isset(self::RESTRICTED_FUNCTIONS[$name])       => $this->inspectFirstArgument(self::RESTRICTED_FUNCTIONS[$name], $tokens, $i + 1, $imports),
+            in_array($name, self::ALLOWED_FUNCTIONS, true) => null,
+            default                                        => "테마에서 허용하지 않은 함수: {$token->text}()",
+        };
+    }
 
-        return isset(self::CALLBACK_FUNCTIONS[$name])
-            ? $this->inspectCallback($tokens, $i + 1, self::CALLBACK_FUNCTIONS[$name], $closures)
-            : null;
+    /**
+     * 무엇을 여는지 파일만 보고 알 수 있도록 첫 인자의 형태를 제한한다.
+     *
+     * @param list<PhpToken>        $tokens
+     * @param array<string, string> $imports
+     */
+    private function inspectFirstArgument(string $rule, array $tokens, int $open, array $imports): ?string
+    {
+        $argument = $this->arguments($tokens, $open)[0] ?? [];
+        $first    = $argument[0] ?? null;
+        $literal  = count($argument) === 1 && $first !== null && $first->is(T_CONSTANT_ENCAPSED_STRING)
+            ? substr($first->text, 1, -1)
+            : '';
+
+        return match ($rule) {
+            // 확장자나 .. 를 허용하면 업로드된 이미지를 PHP 로 실행시킬 수 있다
+            'view' => preg_match('/^[A-Za-z0-9_\/-]+$/D', $literal) === 1
+                ? null
+                : '뷰 이름은 확장자 없는 고정 문자열로만 쓸 수 있습니다.',
+            'config' => count($argument) === 3 && $first !== null && $this->className($first, $imports) === 'config\i18n'
+                && $argument[1]->is(T_DOUBLE_COLON) && strtolower($argument[2]->text) === 'class'
+                ? null
+                : 'config() 는 \Config\I18n::class 만 쓸 수 있습니다.',
+            'service' => $literal === 'request' ? null : "service() 는 'request' 만 쓸 수 있습니다.",
+            default   => $first !== null && $first->is(T_STRING) && $first->text === 'FCPATH'
+                ? null
+                : '파일 확인 함수의 경로는 FCPATH 로 시작해야 합니다.',
+        };
     }
 
     /**
@@ -288,13 +438,15 @@ final class ThemeContentInspector
         $first = $callback[0];
         $count = count($callback);
 
-        if ($first->is([T_FN, T_FUNCTION]) || ($first->is(T_STATIC) && $count > 1 && $callback[1]->is([T_FN, T_FUNCTION]))) {
+        if ($this->closureEnd($callback, 0) === $count - 1) {
             return null;
         }
 
-        // 이름(...) — 이름 자체는 inspectCall·inspectClass 가 따로 검사한다
-        if ($count > 3 && $callback[$count - 2]->is(T_ELLIPSIS)
-            && $this->isCharacter($callback[$count - 3], '(') && $this->isCharacter($callback[$count - 1], ')')) {
+        // 이름(...), 클래스::메서드(...) — 이름 자체는 inspectCall·inspectClass 가 따로 검사한다
+        $isStatic = $count === 6 && $callback[1]->is(T_DOUBLE_COLON) && $callback[2]->is(T_STRING);
+        if (($count === 4 || $isStatic) && $first->is([T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED])
+            && $this->isCharacter($callback[$count - 3], '(') && $callback[$count - 2]->is(T_ELLIPSIS)
+            && $this->isCharacter($callback[$count - 1], ')')) {
             return null;
         }
 
@@ -306,17 +458,61 @@ final class ThemeContentInspector
             if ($first->is(T_CONSTANT_ENCAPSED_STRING)) {
                 $name = strtolower(substr($first->text, 1, -1));
 
-                // 이스케이프·클래스::메서드 표기는 받지 않는다
-                if (preg_match('/^[a-z_][a-z0-9_]*$/', $name) === 1 && ! in_array($name, self::DENIED_FUNCTIONS, true)
-                    && ! isset(self::CALLBACK_FUNCTIONS[$name])) {
-                    return null;
-                }
-
-                return "콜백으로 사용할 수 없는 함수: {$name}";
+                return in_array($name, self::ALLOWED_FUNCTIONS, true) ? null : "콜백으로 사용할 수 없는 함수: {$name}";
             }
         }
 
         return '콜백은 클로저나 허용된 함수 이름만 쓸 수 있습니다.';
+    }
+
+    /**
+     * $start 에서 시작하는 클로저의 마지막 토큰 위치. 클로저가 아니면 null.
+     *
+     * `function () {} ? 'system' : 1` 처럼 뒤에 식이 이어지는지는 호출하는 쪽이 이 위치로 판단한다.
+     *
+     * @param list<PhpToken> $tokens
+     */
+    private function closureEnd(array $tokens, int $start): ?int
+    {
+        if (($tokens[$start] ?? null)?->is(T_STATIC)) {
+            $start++;
+        }
+
+        $token = $tokens[$start] ?? null;
+        $count = count($tokens);
+
+        // 화살표 함수의 본문은 식이 끝나는 곳까지 이어진다
+        if ($token?->is(T_FN)) {
+            $depth = 0;
+
+            for ($i = $start; $i < $count; $i++) {
+                $change = $this->depthChange($tokens[$i]);
+                if ($depth + $change < 0 || ($depth === 0 && ($this->isCharacter($tokens[$i], ',')
+                    || $this->isCharacter($tokens[$i], ';') || $tokens[$i]->is(T_CLOSE_TAG)))) {
+                    return $i - 1;
+                }
+                $depth += $change;
+            }
+
+            return $count - 1;
+        }
+        if (! $token?->is(T_FUNCTION)) {
+            return null;
+        }
+
+        $depth  = 0;
+        $isBody = false;
+
+        for ($i = $start; $i < $count; $i++) {
+            $isBody = $isBody || ($depth === 0 && $this->isCharacter($tokens[$i], '{'));
+            $depth += $this->depthChange($tokens[$i]);
+
+            if ($isBody && $depth === 0) {
+                return $i;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -347,13 +543,7 @@ final class ThemeContentInspector
                 continue;
             }
 
-            if ($this->isCharacter($token, '(') || $this->isCharacter($token, '[') || $this->isCharacter($token, '{')
-                || $token->is([T_CURLY_OPEN, T_ATTRIBUTE])) {
-                $depth++;
-            } elseif ($this->isCharacter($token, ')') || $this->isCharacter($token, ']') || $this->isCharacter($token, '}')) {
-                $depth--;
-            }
-
+            $depth += $this->depthChange($token);
             $current[] = $token;
         }
 
@@ -361,34 +551,65 @@ final class ThemeContentInspector
     }
 
     /**
+     * 괄호를 여는 토큰이면 1, 닫는 토큰이면 -1
+     */
+    private function depthChange(PhpToken $token): int
+    {
+        return match ($token->id) {
+            ord('('), ord('['), ord('{'), T_CURLY_OPEN, T_ATTRIBUTE => 1,
+            ord(')'), ord(']'), ord('}')                            => -1,
+            default                                                 => 0,
+        };
+    }
+
+    /**
+     * `use App\Models\PostModel;` 로 들여온 짧은 이름 => 전체 이름(소문자)
+     *
+     * @param list<PhpToken> $tokens
+     *
+     * @return array<string, string>
+     */
+    private function imports(array $tokens): array
+    {
+        $imports = [];
+
+        foreach ($tokens as $i => $token) {
+            $name = $tokens[$i + 1] ?? null;
+            if ($token->is(T_USE) && $name !== null && $name->is([T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED])) {
+                $full                                                   = $this->normalize($name->text);
+                $imports[substr($full, (int) strrpos($full, '\\') + 1)] = $full;
+            }
+        }
+
+        return $imports;
+    }
+
+    /**
+     * @param array<string, string> $imports
+     */
+    private function className(PhpToken $token, array $imports): string
+    {
+        $name = $this->normalize($token->text);
+
+        return $token->is(T_STRING) ? $imports[$name] ?? $name : $name;
+    }
+
+    /**
+     * `->`, `?->`, `::` 뒤에 오는 이름인지 본다.
+     *
      * @param list<PhpToken> $tokens
      */
-    private function inspectClass(array $tokens, int $i): ?string
+    private function isMember(array $tokens, int $i): bool
     {
-        $token    = $tokens[$i];
-        $previous = $tokens[$i - 1] ?? null;
-        $next     = $tokens[$i + 1] ?? null;
-
-        if ($token->is(T_NEW) && $next !== null && ($next->is(T_VARIABLE) || $next->text === '(')) {
-            return '이름을 확인할 수 없는 클래스 생성은 쓸 수 없습니다.';
-        }
-        if (! $token->is([T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED])) {
-            return null;
-        }
-
-        $isClassName = ($previous?->is([T_NEW, T_USE, T_EXTENDS]) ?? false) || ($next?->is(T_DOUBLE_COLON) ?? false);
-        $name        = $this->normalize($token->text);
-
-        return $isClassName && (in_array($name, self::DENIED_CLASSES, true) || str_starts_with($name, 'reflection'))
-            ? "사용할 수 없는 클래스: {$token->text}"
-            : null;
+        return ($tokens[$i - 1] ?? null)?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON]) ?? false;
     }
 
     /**
      * 같은 파일에서 항상 클로저인 변수 목록.
      *
-     * 클로저 대입·호출·메서드 호출·`use (...)`·콜백 인자로만 쓰인 변수만 true 다. 매개변수, foreach, 구조 분해,
-     * 참조처럼 다른 값이 들어올 수 있는 자리에 한 번이라도 나오면 false.
+     * 첫 등장이 반드시 실행되는 클로저 대입이고, 그 뒤로도 클로저 대입·호출·메서드 호출·`use (...)`·콜백 인자로만
+     * 쓰인 변수만 true 다. 매개변수, foreach, 구조 분해, 참조처럼 다른 값이 들어올 수 있는 자리에 한 번이라도
+     * 나오면 false. 조건부 대입이면 다른 뷰가 넘긴 문자열이 남아 있을 수 있어 대입한 블록 안에서만 인정한다.
      *
      * @param list<PhpToken> $tokens
      *
@@ -397,32 +618,106 @@ final class ThemeContentInspector
     private function closureVariables(array $tokens): array
     {
         $safePositions = $this->readOnlyPositions($tokens);
+        $blockEnds     = $this->blockEnds($tokens);
         $closures      = [];
-        $assigned      = [];
+        $validUntil    = [];
 
         foreach ($tokens as $i => $token) {
             if (! $token->is(T_VARIABLE)) {
                 continue;
             }
 
-            $isSafe = isset($safePositions[$i])
+            $name         = $token->text;
+            $isAssignment = $this->isCharacter($tokens[$i + 1] ?? null, '=') && $this->isClosureStatement($tokens, $i + 2);
+
+            if (! isset($validUntil[$name])) {
+                $isStatement       = $this->startsStatement($tokens, $i);
+                $closures[$name]   = $isAssignment && $isStatement;
+                $validUntil[$name] = $blockEnds[$i];
+
+                continue;
+            }
+
+            $isSafe = $isAssignment
+                || isset($safePositions[$i])
                 || $this->isCharacter($tokens[$i + 1] ?? null, '(')
                 || (($tokens[$i + 1] ?? null)?->is(T_OBJECT_OPERATOR) ?? false);
 
-            if (! $isSafe && $this->isCharacter($tokens[$i + 1] ?? null, '=')) {
-                $value = $tokens[$i + 2] ?? null;
-                if ($value !== null && $value->is(T_STATIC)) {
-                    $value = $tokens[$i + 3] ?? null;
-                }
-
-                $isSafe = $value !== null && $value->is([T_FN, T_FUNCTION]);
-                $assigned[$token->text] = true;
-            }
-
-            $closures[$token->text] = $isSafe && ($closures[$token->text] ?? true);
+            $closures[$name] = $closures[$name] && $isSafe && $i < $validUntil[$name];
         }
 
-        return array_intersect_key($closures, $assigned);
+        return $closures;
+    }
+
+    /**
+     * 문장의 첫 토큰인지 본다. 삼항 연산자의 `:` 뒤는 조건부라 문장 시작이 아니다.
+     *
+     * @param list<PhpToken> $tokens
+     */
+    private function startsStatement(array $tokens, int $i): bool
+    {
+        $previous = $tokens[$i - 1] ?? null;
+
+        return $previous === null || $previous->is(T_OPEN_TAG)
+                                  || in_array($previous->id, [ord(';'), ord('{'), ord('}')], true)
+                                  || ($this->isCharacter($previous, ':') && $this->controlKeyword($tokens, $i - 2) !== null);
+    }
+
+    /**
+     * $start 부터 문장 끝까지가 클로저 하나뿐인지 본다.
+     *
+     * @param list<PhpToken> $tokens
+     */
+    private function isClosureStatement(array $tokens, int $start): bool
+    {
+        $end  = $this->closureEnd($tokens, $start);
+        $next = $end === null ? null : ($tokens[$end + 1] ?? null);
+
+        return $next !== null && ($this->isCharacter($next, ';') || $next->is(T_CLOSE_TAG));
+    }
+
+    /**
+     * 토큰마다 그 토큰을 감싼 블록(괄호, 중괄호, `if: endif` 형태)이 끝나는 위치.
+     *
+     * switch 안은 앞 문장이 실행됐다고 볼 수 없어 0 으로 둔다.
+     *
+     * @param list<PhpToken> $tokens
+     *
+     * @return array<int, int>
+     */
+    private function blockEnds(array $tokens): array
+    {
+        $enclosing = [];
+        $closedAt  = [];
+        $stack     = [];
+
+        foreach ($tokens as $i => $token) {
+            $change  = $this->depthChange($token);
+            $control = $this->isCharacter($token, '{') || $this->isCharacter($token, ':')
+                ? $this->controlKeyword($tokens, $i - 1)
+                : null;
+            $isAlternative = $control !== null && $this->isCharacter($token, ':');
+
+            // elseif:·else: 는 앞 블록을 닫고 새로 연다
+            if ($stack !== [] && ($change < 0 || $token->is([T_ENDIF, T_ENDFOR, T_ENDFOREACH, T_ENDWHILE, T_ENDSWITCH])
+                                              || ($isAlternative && $control->is([T_ELSEIF, T_ELSE])))) {
+                $closedAt[array_pop($stack)] ??= $i;
+            }
+
+            $enclosing[$i] = $stack === [] ? null : $stack[count($stack) - 1];
+
+            if ($change > 0 || $isAlternative) {
+                $stack[] = $i;
+            }
+            if ($control !== null && $control->is(T_SWITCH)) {
+                $closedAt[$i] = 0;
+            }
+        }
+
+        return array_map(
+            static fn (?int $opener): int => $opener === null ? PHP_INT_MAX : ($closedAt[$opener] ?? PHP_INT_MAX),
+            $enclosing,
+        );
     }
 
     /**
@@ -451,7 +746,7 @@ final class ThemeContentInspector
                 ? (self::CALLBACK_FUNCTIONS[$this->normalize($token->text)] ?? null)
                 : null;
             if ($position === null || ! $this->isCharacter($tokens[$i + 1] ?? null, '(')
-                || ($tokens[$i - 1] ?? null)?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_NEW])) {
+                                   || $this->isMember($tokens, $i) || ($tokens[$i - 1] ?? null)?->is([T_FUNCTION, T_NEW])) {
                 continue;
             }
 
@@ -471,13 +766,27 @@ final class ThemeContentInspector
      */
     private function isControlParenthesis(array $tokens, int $close): bool
     {
-        if (! $this->isCharacter($tokens[$close], ')')) {
-            return false;
+        return $this->isCharacter($tokens[$close], ')') && $this->controlKeyword($tokens, $close) !== null;
+    }
+
+    /**
+     * $end 에서 끝나는 `if (...)`, `else` 등의 제어문 키워드 토큰. 제어문이 아니면 null.
+     *
+     * @param list<PhpToken> $tokens
+     */
+    private function controlKeyword(array $tokens, int $end): ?PhpToken
+    {
+        $token = $tokens[$end] ?? null;
+        if ($token === null || $token->is(T_ELSE)) {
+            return $token;
+        }
+        if (! $this->isCharacter($token, ')')) {
+            return null;
         }
 
         $depth = 0;
 
-        for ($i = $close; $i >= 0; $i--) {
+        for ($i = $end; $i >= 0; $i--) {
             $depth += match ($tokens[$i]->id) {
                 ord(')') => 1,
                 ord('(') => -1,
@@ -485,11 +794,13 @@ final class ThemeContentInspector
             };
 
             if ($depth === 0) {
-                return isset($tokens[$i - 1]) && $tokens[$i - 1]->is([T_IF, T_ELSEIF, T_WHILE, T_FOR, T_FOREACH]);
+                $keyword = $tokens[$i - 1] ?? null;
+
+                return $keyword?->is([T_IF, T_ELSEIF, T_WHILE, T_FOR, T_FOREACH, T_SWITCH]) ? $keyword : null;
             }
         }
 
-        return false;
+        return null;
     }
 
     /**
@@ -509,7 +820,7 @@ final class ThemeContentInspector
     {
         $isText = in_array($extension, self::TEXT_EXTENSIONS, true);
 
-        if (stripos($content, '<?php') !== false || ($isText && str_contains($content, '<?='))) {
+        if (str_contains(strtolower($content), strtolower('<?php')) || ($isText && str_contains($content, '<?='))) {
             return 'PHP 코드가 들어 있습니다.';
         }
         if ($isText && str_contains($content, "\0")) {
@@ -547,7 +858,7 @@ final class ThemeContentInspector
 
     private function inspectSvg(string $content): ?string
     {
-        if (stripos($content, '<!DOCTYPE') !== false || stripos($content, '<!ENTITY') !== false) {
+        if (str_contains(strtolower($content), strtolower('<!DOCTYPE')) || str_contains(strtolower($content), strtolower('<!ENTITY'))) {
             return 'SVG 에 DOCTYPE·ENTITY 선언을 쓸 수 없습니다.';
         }
 

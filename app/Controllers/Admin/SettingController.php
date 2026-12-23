@@ -113,7 +113,8 @@ class SettingController extends BaseController
         $allowedViewExt = ['php'];
         $allowedPubExt  = ['css', 'js', 'png', 'jpg', 'jpeg', 'gif', 'svg', 'webp',
                            'woff', 'woff2', 'ttf', 'eot', 'ico', 'map', 'json'];
-        $found = [];
+        $found   = [];
+        $entries = [];
 
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $entry = $zip->getNameIndex($i);
@@ -142,6 +143,9 @@ class SettingController extends BaseController
                 }
             }
             // views/, public/ 외 파일은 무시
+            if (str_starts_with($entry, 'views/') || str_starts_with($entry, 'public/')) {
+                $entries[] = $entry;
+            }
 
             if (in_array($entry, $required)) {
                 $found[] = $entry;
@@ -169,7 +173,7 @@ class SettingController extends BaseController
             return redirect()->back()->with('error', '임시 디렉토리 생성 실패');
         }
 
-        $zip->extractTo($tempDir);
+        $zip->extractTo($tempDir, $entries);
         $zip->close();
 
         $isUpdate = is_dir(APPPATH . "Views/themes/{$themeName}");
