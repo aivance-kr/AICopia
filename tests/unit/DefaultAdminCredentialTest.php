@@ -19,7 +19,7 @@ use CodeIgniter\Test\DatabaseTestTrait;
  * 저장소 문서에 평문으로 적혀 있었다. 코드를 고쳐도 이미 설치된 인스턴스에는
  * 계정이 그대로 남으므로, 두 갈래로 막는다.
  *
- *  1) 새 설치 — 시드가 랜덤 비밀번호를 쓰고 즉시 변경을 강제한다
+ *  1) 새 설치 — 계정을 심지 않고 `admin:create` 가 임시 비밀번호와 변경 강제로 만든다
  *  2) 기존 설치 — 기본 비밀번호를 아직 쓰는 계정을 찾아 변경을 강제한다
  */
 final class DefaultAdminCredentialTest extends CIUnitTestCase
