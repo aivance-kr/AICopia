@@ -444,9 +444,9 @@ final class ThemeContentInspector
         $isStatic  = $tokens[$i - 1]->is(T_DOUBLE_COLON);
 
         foreach ($arguments as $argument) {
-            $isFirstClass = $argument[0]->is(T_ELLIPSIS) && count($argument) === 1;
-            if (($argument[0]->is(T_ELLIPSIS) && ! ($isStatic && $isFirstClass))
-                || (isset($argument[1]) && $argument[0]->is(T_STRING) && $this->isCharacter($argument[1], ':'))) {
+            // 클래스::메서드(...) 는 콜백으로만 의미가 있고 인자를 넘기지 않는다
+            $isFirstClass = $isStatic && count($argument) === 1 && $argument[0]->is(T_ELLIPSIS);
+            if (! $isFirstClass && $this->isSpreadOrNamed($argument)) {
                 return '메서드에는 펼침(...)이나 이름 붙인 인자를 쓸 수 없습니다.';
             }
         }
@@ -530,8 +530,14 @@ final class ThemeContentInspector
         $argument  = $arguments[0] ?? [];
         $first     = $argument[0] ?? null;
 
+        foreach ($arguments as $item) {
+            if ($this->isSpreadOrNamed($item)) {
+                return '이 함수에는 펼침(...)이나 이름 붙인 인자를 쓸 수 없습니다.';
+            }
+        }
+
         // 셋째 인자(옵션)로 캐시 이름을 정하면 사이트 설정 캐시를 덮어쓸 수 있다
-        if ($rule === 'view' && (count($arguments) > 2 || $this->isCharacter($arguments[1][1] ?? null, ':'))) {
+        if ($rule === 'view' && count($arguments) > 2) {
             return '뷰에는 이름과 데이터만 넘길 수 있습니다.';
         }
 
@@ -571,7 +577,7 @@ final class ThemeContentInspector
         $arguments = $this->arguments($tokens, $open);
 
         foreach ($arguments as $argument) {
-            if ($argument[0]->is(T_ELLIPSIS) || (isset($argument[1]) && $argument[0]->is(T_STRING) && $this->isCharacter($argument[1], ':'))) {
+            if ($this->isSpreadOrNamed($argument)) {
                 return '콜백을 받는 함수에는 펼침(...)이나 이름 붙인 인자를 쓸 수 없습니다.';
             }
         }
@@ -694,6 +700,16 @@ final class ThemeContentInspector
         }
 
         return $arguments;
+    }
+
+    /**
+     * `...$값` 이나 `이름: $값` 인자인지 본다. 이런 인자는 몇 번째 자리에 무엇이 들어갈지 알 수 없다.
+     *
+     * @param non-empty-list<PhpToken> $argument
+     */
+    private function isSpreadOrNamed(array $argument): bool
+    {
+        return $argument[0]->is(T_ELLIPSIS) || $this->isCharacter($argument[1] ?? null, ':');
     }
 
     /**

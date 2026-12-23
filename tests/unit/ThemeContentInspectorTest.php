@@ -171,6 +171,14 @@ final class ThemeContentInspectorTest extends CIUnitTestCase
 
         yield '복제하며 속성 변경' => ['<?php clone($x, [\'a\' => 1]);'];
 
+        yield '뷰 옵션 펼침' => ['<?php view(\'a\', ...[[], [\'cache\' => 60, \'cache_name\' => \'site_settings\']]);'];
+
+        yield '뷰 옵션 이름 키 펼침' => ['<?php view(\'a\', ...[\'options\' => [\'cache\' => 60, \'cache_name\' => \'site_settings\']]);'];
+
+        yield '뷰 옵션 이름 붙인 인자' => ['<?php view(\'a\', options: [\'cache\' => 60]);'];
+
+        yield 'include 펼침' => ['<?php $this->include(\'a\', ...[[\'cache\' => 60]]);'];
+
         yield '압축 파일 함수' => ['<?php gzopen(\'a.php\', \'w\');'];
 
         yield '이미지 저장 함수' => ['<?php imagebmp($x, \'a.php\');'];
