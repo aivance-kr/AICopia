@@ -107,6 +107,26 @@ final class ThemeContentInspector
     ];
 
     /**
+     * 객체에서 읽을 수 있는 속성. 세션 쓰기(`session()->user_role = ...`)나 모델의 `->db->password` 를 막는다.
+     */
+    private const ALLOWED_PROPERTIES = ['name', 'value', 'notify_new_book', 'notify_order_status', 'notify_subscription'];
+
+    /**
+     * 뷰에서 조인할 수 있는 테이블
+     */
+    private const JOINABLE_TABLES = ['boards', 'board_categories'];
+
+    /**
+     * `new` 로 만들 수 있는 클래스(소문자, 전체 이름)
+     */
+    private const INSTANTIABLE_CLASSES = [
+        'datetime', 'datetimeimmutable', 'datetimezone', 'dateinterval', 'codeigniter\i18n\time',
+        'app\libraries\inquiryspamguard', 'app\libraries\seohelper', 'app\libraries\seo\jsonldbuilder',
+        'app\models\boardcategorymodel', 'app\models\postcommentmodel', 'app\models\postmodel',
+        'app\models\seriesmodel',
+    ];
+
+    /**
      * 테마 뷰에서 쓸 수 있는 클래스(소문자, 전체 이름)
      */
     private const ALLOWED_CLASSES = [
@@ -143,7 +163,7 @@ final class ThemeContentInspector
 
     private const DENIED_TOKENS = [
         T_EVAL, T_INCLUDE, T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE, T_HALT_COMPILER, T_GLOBAL, T_GOTO,
-        T_NAMESPACE, T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM,
+        T_NAMESPACE, T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM, T_CLONE,
     ];
     private const IMAGE_TYPES = [
         'png'  => IMAGETYPE_PNG,
@@ -252,6 +272,7 @@ final class ThemeContentInspector
 
         foreach ($tokens as $i => $token) {
             $reason = $this->inspectConstruct($tokens, $i)
+                ?? $this->inspectProperty($tokens, $i)
                 ?? $this->inspectClass($tokens, $i, $imports)
                 ?? $this->inspectCall($tokens, $i, $closures, $imports);
 
@@ -291,6 +312,29 @@ final class ThemeContentInspector
     }
 
     /**
+     * 허용 목록에 없는 속성 접근을 찾는다. 문자열 속 `"$model->db"` 도 같은 토큰으로 나온다.
+     *
+     * @param list<PhpToken> $tokens
+     */
+    private function inspectProperty(array $tokens, int $i): ?string
+    {
+        $isStatic = $tokens[$i]->is(T_DOUBLE_COLON);
+        $name     = $tokens[$i + 1] ?? null;
+        if ($name === null || ! ($isStatic || $tokens[$i]->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR]))
+                           || $this->isCharacter($tokens[$i + 2] ?? null, '(')) {
+            return null;
+        }
+
+        // 클래스 상수는 읽기만 되므로 클래스 이름만 확인하면 된다
+        $isAllowed = $isStatic
+            ? $name->is([T_STRING, T_CLASS])
+            : $name->is(T_STRING) && in_array($name->text, self::ALLOWED_PROPERTIES, true)
+                && ($tokens[$i - 1] ?? null)?->is(T_VARIABLE);
+
+        return $isAllowed ? null : "테마에서 허용하지 않은 속성: {$name->text}";
+    }
+
+    /**
      * 허용 목록에 없는 클래스와, 이름을 알 수 없는 클래스를 찾는다.
      *
      * @param list<PhpToken>        $tokens
@@ -326,7 +370,9 @@ final class ThemeContentInspector
             return '이름을 확인할 수 없는 클래스는 쓸 수 없습니다.';
         }
 
-        return in_array($this->className($class, $imports), self::ALLOWED_CLASSES, true)
+        $allowed = $token->is(T_NEW) ? self::INSTANTIABLE_CLASSES : self::ALLOWED_CLASSES;
+
+        return in_array($this->className($class, $imports), $allowed, true)
             ? null
             : "테마에서 허용하지 않은 클래스: {$class->text}";
     }
@@ -362,8 +408,13 @@ final class ThemeContentInspector
             if (! in_array($name, $isView ? self::VIEW_METHODS : self::ALLOWED_METHODS, true)) {
                 return "테마에서 허용하지 않은 메서드: {$token->text}()";
             }
+            if ($name === 'include' && count($this->arguments($tokens, $i + 1)) > 1) {
+                return '$this->include() 에는 뷰 이름만 넘길 수 있습니다.';
+            }
 
-            return in_array($name, ['include', 'extend'], true) ? $this->inspectFirstArgument('view', $tokens, $i + 1, $imports) : null;
+            return $isView
+                ? (in_array($name, ['include', 'extend'], true) ? $this->inspectFirstArgument('view', $tokens, $i + 1, $imports) : null)
+                : $this->inspectMethodArguments($name, $tokens, $i, $imports);
         }
 
         if (! $token->is([T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED])
@@ -380,6 +431,94 @@ final class ThemeContentInspector
     }
 
     /**
+     * 이름만으로는 안전하다고 볼 수 없는 메서드의 인자를 제한한다.
+     *
+     * getGet() 은 둘째 인자로 FILTER_CALLBACK 을 받아 아무 함수나 실행할 수 있고, 쿼리 빌더는 원시 SQL 을 받는다.
+     *
+     * @param list<PhpToken>        $tokens
+     * @param array<string, string> $imports
+     */
+    private function inspectMethodArguments(string $name, array $tokens, int $i, array $imports): ?string
+    {
+        $arguments = $this->arguments($tokens, $i + 1);
+        $isStatic  = $tokens[$i - 1]->is(T_DOUBLE_COLON);
+
+        foreach ($arguments as $argument) {
+            $isFirstClass = $argument[0]->is(T_ELLIPSIS) && count($argument) === 1;
+            if (($argument[0]->is(T_ELLIPSIS) && ! ($isStatic && $isFirstClass))
+                || (isset($argument[1]) && $argument[0]->is(T_STRING) && $this->isCharacter($argument[1], ':'))) {
+                return '메서드에는 펼침(...)이나 이름 붙인 인자를 쓸 수 없습니다.';
+            }
+        }
+
+        // ThumbnailService::select() 는 쿼리 빌더와 이름만 같다
+        if ($isStatic && $name === 'select' && $this->className($tokens[$i - 2], $imports) === 'app\libraries\thumbnailservice') {
+            return null;
+        }
+
+        $count   = count($arguments);
+        $column  = '[A-Za-z_]\w*(\.[A-Za-z_]\w*)?';
+        $isValid = match ($name) {
+            'get', 'getget', 'getflashdata' => $count <= 1,
+            'where', 'wherein'              => $count === 2 && $this->literalMatches($arguments[0], "/^{$column}$/D"),
+            'select'                        => $count === 1
+                && $this->literalMatches($arguments[0], "/^{$column}( AS \\w+)?(, ?{$column}( AS \\w+)?)*$/Di"),
+            'join' => $count >= 2 && $count <= 3
+                && $this->literalMatches($arguments[0], '/^(' . implode('|', self::JOINABLE_TABLES) . ')$/D')
+                && $this->literalMatches($arguments[1], "/^{$column} = {$column}$/D")
+                && $this->literalMatches($arguments[2] ?? null, '/^(left|inner)$/D', true),
+            default => true,
+        };
+
+        return $isValid ? null : "테마에서 허용하지 않은 인자: {$name}()";
+    }
+
+    /**
+     * 인자가 이스케이프 없는 고정 문자열 하나이고 형식에 맞는지 본다.
+     *
+     * @param list<PhpToken>|null $argument
+     */
+    private function literalMatches(?array $argument, string $pattern, bool $isOptional = false): bool
+    {
+        if ($argument === null) {
+            return $isOptional;
+        }
+
+        return count($argument) === 1 && $argument[0]->is(T_CONSTANT_ENCAPSED_STRING)
+            && preg_match($pattern, substr($argument[0]->text, 1, -1)) === 1;
+    }
+
+    /**
+     * `FCPATH . '...' . $변수` 처럼 이어 붙이기만 한 경로인지 본다.
+     *
+     * 삼항·논리 연산자가 섞이면 결과가 FCPATH 로 시작한다고 볼 수 없다(원격 주소도 열 수 있다).
+     *
+     * @param list<PhpToken> $argument
+     */
+    private function isPublicPath(array $argument): bool
+    {
+        if (($argument[0] ?? null)?->text !== 'FCPATH' || ! $this->isCharacter($argument[1] ?? null, '.')) {
+            return false;
+        }
+
+        $depth = 0;
+
+        foreach ($argument as $token) {
+            $change = $this->depthChange($token);
+            if ($token->is(T_CONSTANT_ENCAPSED_STRING) && preg_match('/\.\.|\\\\/', $token->text) === 1) {
+                return false;
+            }
+            if ($depth === 0 && $change === 0 && ! $this->isCharacter($token, '.')
+                && ! $token->is([T_VARIABLE, T_STRING, T_CONSTANT_ENCAPSED_STRING])) {
+                return false;
+            }
+            $depth += $change;
+        }
+
+        return true;
+    }
+
+    /**
      * 무엇을 여는지 파일만 보고 알 수 있도록 첫 인자의 형태를 제한한다.
      *
      * @param list<PhpToken>        $tokens
@@ -387,9 +526,16 @@ final class ThemeContentInspector
      */
     private function inspectFirstArgument(string $rule, array $tokens, int $open, array $imports): ?string
     {
-        $argument = $this->arguments($tokens, $open)[0] ?? [];
-        $first    = $argument[0] ?? null;
-        $literal  = count($argument) === 1 && $first !== null && $first->is(T_CONSTANT_ENCAPSED_STRING)
+        $arguments = $this->arguments($tokens, $open);
+        $argument  = $arguments[0] ?? [];
+        $first     = $argument[0] ?? null;
+
+        // 셋째 인자(옵션)로 캐시 이름을 정하면 사이트 설정 캐시를 덮어쓸 수 있다
+        if ($rule === 'view' && (count($arguments) > 2 || $this->isCharacter($arguments[1][1] ?? null, ':'))) {
+            return '뷰에는 이름과 데이터만 넘길 수 있습니다.';
+        }
+
+        $literal = count($argument) === 1 && $first !== null && $first->is(T_CONSTANT_ENCAPSED_STRING)
             ? substr($first->text, 1, -1)
             : '';
 
@@ -403,9 +549,9 @@ final class ThemeContentInspector
                 ? null
                 : 'config() 는 \Config\I18n::class 만 쓸 수 있습니다.',
             'service' => $literal === 'request' ? null : "service() 는 'request' 만 쓸 수 있습니다.",
-            default   => $first !== null && $first->is(T_STRING) && $first->text === 'FCPATH'
+            default   => $this->isPublicPath($argument)
                 ? null
-                : '파일 확인 함수의 경로는 FCPATH 로 시작해야 합니다.',
+                : "파일 확인 함수의 경로는 FCPATH . '...' 처럼 이어 붙인 값만 쓸 수 있습니다.",
         };
     }
 

@@ -131,6 +131,46 @@ final class ThemeContentInspectorTest extends CIUnitTestCase
 
         yield '허용되지 않은 정적 메서드 콜백' => ['<?php array_map(\Config\Services::renderer(...), [1]);'];
 
+        yield 'getGet 필터 콜백' => ['<?php service(\'request\')->getGet(\'c\', FILTER_CALLBACK, [\'options\' => \'system\']);'];
+
+        yield 'getGet 펼침 인자' => ['<?php service(\'request\')->getGet(...[\'c\', 1024, [\'options\' => \'system\']]);'];
+
+        yield 'getGet 일급 호출' => ['<?php $g = service(\'request\')->getGet(...); $g->__invoke(\'c\', 1024, [\'options\' => \'system\']);'];
+
+        yield '세션 속성 쓰기' => ['<?php session()->user_role = \'admin\';'];
+
+        yield '변수에 담은 세션 속성 쓰기' => ['<?php $s = session(); $s->user_role = \'admin\';'];
+
+        yield '구조 분해로 세션 쓰기' => ['<?php [session()->user_role] = [\'admin\'];'];
+
+        yield 'DB 비밀번호 읽기' => ['<?php echo (new \\App\\Models\\PostModel())->db->password;'];
+
+        yield '문자열 속 속성 읽기' => ['<?php echo "{$m->db->password}";'];
+
+        yield '이름이 변수인 속성' => ['<?php echo $m->$name;'];
+
+        yield '정적 속성' => ['<?php \\App\\Models\\PostModel::$x = 1;'];
+
+        yield '삼항으로 바꾼 경로' => ['<?php getimagesize(FCPATH ? \'http://127.0.0.1/\' : \'\');'];
+
+        yield '엘비스로 바꾼 경로' => ['<?php getimagesize(FCPATH . $x ?: \'http://127.0.0.1/\');'];
+
+        yield '상위 폴더 경로' => ['<?php is_file(FCPATH . \'../.env\');'];
+
+        yield '원시 SQL select' => ['<?php (new \\App\\Models\\PostModel())->select(\'(SELECT password FROM users LIMIT 1) AS p\', false);'];
+
+        yield '원시 SQL where' => ['<?php (new \\App\\Models\\PostModel())->where(\'1=1 OR SLEEP(5)\');'];
+
+        yield '이스케이프 끈 whereIn' => ['<?php (new \\App\\Models\\PostModel())->whereIn(\'id\', $x, false);'];
+
+        yield '허용되지 않은 조인' => ['<?php (new \\App\\Models\\PostModel())->join(\'users\', \'users.id = posts.user_id\');'];
+
+        yield '주문 모델 생성' => ['<?php new \\App\\Models\\OrderModel();'];
+
+        yield '뷰 캐시 이름 지정' => ['<?php view(\'a\', [], [\'cache\' => 60, \'cache_name\' => \'site_settings\']);'];
+
+        yield '복제하며 속성 변경' => ['<?php clone($x, [\'a\' => 1]);'];
+
         yield '압축 파일 함수' => ['<?php gzopen(\'a.php\', \'w\');'];
 
         yield '이미지 저장 함수' => ['<?php imagebmp($x, \'a.php\');'];
@@ -373,6 +413,10 @@ final class ThemeContentInspectorTest extends CIUnitTestCase
             $label = static fn (string $v): string => esc($v);
             $wrap  = static function (string $v) use ($label): string { return $label($v); };
             $flags = array_map(\App\Libraries\BoardSkin::isNew(...), $rows);
+            $posts = (new \App\Models\PostModel())->select('posts.id, boards.name AS board_name')
+                ->join('boards', 'boards.id = posts.board_id', 'inner')->where('is_active', 1)->whereIn('posts.id', $ids)->findAll();
+            $page  = service('request')->getGet('page');
+            $ver   = is_file(FCPATH . 'themes/' . $css) ? filemtime(FCPATH . 'themes/' . $css) : $group->value;
             $by    = static fn (array $a, array $b): int => $a['n'] <=> $b['n'];
             usort($rows, $by);
             foreach ($rows as $row) { $cell = static fn (string $v): string => esc($v); echo $cell('x'); }
