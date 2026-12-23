@@ -6,6 +6,7 @@ namespace App\Controllers\Front;
 
 use App\Controllers\BaseController;
 use App\Exceptions\SocialEmailNotVerifiedException;
+use App\Exceptions\SocialLinkRefusedException;
 use App\Libraries\GradeService;
 use App\Libraries\OAuth\OAuthFactory;
 use App\Models\CartModel;
@@ -142,6 +143,13 @@ class SocialAuthController extends BaseController
                 '이 소셜 계정의 이메일이 확인되지 않아 기존 계정과 연결할 수 없습니다. '
                 . '기존 계정의 이메일·비밀번호로 로그인해주세요.',
             );
+        } catch (SocialLinkRefusedException $e) {
+            log_message('warning', '[SocialAuth] ' . $e->getMessage());
+
+            return redirect()->to('/auth/login')->with(
+                'error',
+                '이 계정은 소셜 로그인으로 연결할 수 없습니다. 이메일·비밀번호로 로그인해주세요.',
+            );
         }
 
         if (! $user) {
@@ -197,9 +205,14 @@ class SocialAuthController extends BaseController
         // 제공자가 이메일 소유를 검증했다고 명시한 경우에만 붙인다. 그렇지 않으면
         // 제공자에 남의 이메일을 설정한 것만으로 그 계정을 가져갈 수 있다. 이 앱의
         // 로컬 가입도 인증 메일로 소유를 증명받으므로 기준을 맞춘다. (이슈 #137)
+        // 관리자 계정은 검증된 이메일이라도 자동으로 붙이지 않는다.
         if (! empty($profile['email']) && ($profile['email_verified'] ?? false) === true) {
             $existing = $this->userModel->where('email', $profile['email'])->first();
             if ($existing) {
+                if ($existing['role'] === 'admin') {
+                    throw new SocialLinkRefusedException($provider, (int) $existing['id']);
+                }
+
                 $this->userModel->update($existing['id'], [
                     'social_provider' => $provider,
                     'social_id'       => $profile['social_id'],
