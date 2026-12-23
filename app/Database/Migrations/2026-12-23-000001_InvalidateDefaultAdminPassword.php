@@ -26,6 +26,10 @@ class InvalidateDefaultAdminPassword extends Migration
             }
 
             $users->where('id', $admin['id'])->update([
+                // 침입자가 연결해 둔 소셜 계정도 함께 끊는다
+                'social_provider' => null,
+                'social_id' => null,
+                'social_token' => null,
                 'password'   => password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT),
                 'updated_at' => date('Y-m-d H:i:s'),
             ]);

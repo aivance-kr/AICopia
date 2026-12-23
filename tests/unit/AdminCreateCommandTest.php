@@ -63,11 +63,13 @@ final class AdminCreateCommandTest extends CIUnitTestCase
     {
         $this->insertUser($this->email, 'admin', 'current-pass');
 
+        db_connect()->table('users')->where('email', $this->email)->update(['social_provider' => 'google', 'social_id' => 'intruder-' . uniqid()]);
         command("admin:create {$this->email} --reset");
 
         $user = $this->row($this->email);
         $this->assertTrue(password_verify($this->printedPassword(), (string) $user['password']));
         $this->assertSame(1, (int) $user['must_change_password']);
+        $this->assertNull($this->row($this->email)['social_id'], '연결된 소셜 계정이 남아 있다');
     }
 
     public function testMemberIsNeverPromoted(): void
@@ -87,11 +89,13 @@ final class AdminCreateCommandTest extends CIUnitTestCase
         $this->insertUser($this->email, 'admin', self::LEAKED_PASSWORD);
         $this->insertUser($safe, 'admin', 'changed-already');
 
+        db_connect()->table('users')->where('email', $this->email)->update(['social_provider' => 'google', 'social_id' => 'intruder-' . uniqid()]);
         require_once APPPATH . 'Database/Migrations/2026-12-23-000001_InvalidateDefaultAdminPassword.php';
         (new InvalidateDefaultAdminPassword(Database::forge('tests')))->up();
 
         $this->assertFalse(password_verify(self::LEAKED_PASSWORD, (string) $this->row($this->email)['password']));
         $this->assertTrue(password_verify('changed-already', (string) $this->row($safe)['password']));
+        $this->assertNull($this->row($this->email)['social_id'], '연결된 소셜 계정이 남아 있다');
     }
 
     private function insertUser(string $email, string $role, string $password): void
