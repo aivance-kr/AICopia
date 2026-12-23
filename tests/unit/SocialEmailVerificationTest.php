@@ -6,6 +6,7 @@ namespace Tests\Unit;
 
 use App\Controllers\Front\SocialAuthController;
 use App\Exceptions\SocialEmailNotVerifiedException;
+use App\Exceptions\SocialLinkRefusedException;
 use App\Libraries\OAuth\GoogleProvider;
 use App\Libraries\OAuth\KakaoProvider;
 use App\Libraries\OAuth\NaverProvider;
@@ -128,6 +129,21 @@ final class SocialEmailVerificationTest extends CIUnitTestCase
         } finally {
             $row = db_connect()->table('users')->where('id', $victimId)->get()->getRowArray();
             $this->assertNull($row['social_id'], '검증 플래그가 없는데 연동됐다');
+        }
+    }
+
+    public function testVerifiedEmailDoesNotLinkToAdminAccount(): void
+    {
+        $email   = 'sev-admin-' . substr(uniqid(), -8) . '@example.test';
+        $adminId = $this->insertLocalUser($email, 'admin');
+
+        try {
+            $this->findOrCreate($this->profile($email, true));
+            $this->fail('검증된 이메일이 같다는 이유로 관리자 계정에 연동됐다');
+        } catch (SocialLinkRefusedException) {
+            $row = db_connect()->table('users')->where('id', $adminId)->get()->getRowArray();
+            $this->assertNull($row['social_provider']);
+            $this->assertNull($row['social_id']);
         }
     }
 
