@@ -7,6 +7,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\BaseController;
 use App\Libraries\Mailer;
 use App\Libraries\OAuth\OAuthFactory;
+use App\Libraries\ThemeContentInspector;
 use App\Models\SettingModel;
 
 class SettingController extends BaseController
@@ -112,7 +113,8 @@ class SettingController extends BaseController
         $allowedViewExt = ['php'];
         $allowedPubExt  = ['css', 'js', 'png', 'jpg', 'jpeg', 'gif', 'svg', 'webp',
                            'woff', 'woff2', 'ttf', 'eot', 'ico', 'map', 'json'];
-        $found = [];
+        $found   = [];
+        $entries = [];
 
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $entry = $zip->getNameIndex($i);
@@ -141,6 +143,9 @@ class SettingController extends BaseController
                 }
             }
             // views/, public/ 외 파일은 무시
+            if (str_starts_with($entry, 'views/') || str_starts_with($entry, 'public/')) {
+                $entries[] = $entry;
+            }
 
             if (in_array($entry, $required)) {
                 $found[] = $entry;
@@ -153,6 +158,14 @@ class SettingController extends BaseController
             return redirect()->back()->with('error', '필수 파일 누락: ' . implode(', ', $missing));
         }
 
+        // 파일 내용 검사 (위험한 코드·위장 파일)
+        $contentError = (new ThemeContentInspector())->inspect($zip);
+        if ($contentError !== null) {
+            $zip->close();
+
+            return redirect()->back()->with('error', $contentError);
+        }
+
         // 임시 디렉토리에 압축 해제
         $tempDir = rtrim(WRITEPATH, '/') . '/themes_tmp/' . uniqid('theme_', true);
         if (! mkdir($tempDir, 0755, true)) {
@@ -160,7 +173,7 @@ class SettingController extends BaseController
             return redirect()->back()->with('error', '임시 디렉토리 생성 실패');
         }
 
-        $zip->extractTo($tempDir);
+        $zip->extractTo($tempDir, $entries);
         $zip->close();
 
         $isUpdate = is_dir(APPPATH . "Views/themes/{$themeName}");
