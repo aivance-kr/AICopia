@@ -193,6 +193,26 @@ final class ThemeContentInspectorTest extends CIUnitTestCase
 
         yield '콜백 이름으로 넘긴 reset' => ['<?php array_map(\'reset\', [$m]);'];
 
+        yield 'array_column 으로 DB 비밀번호 읽기' => ['<?php array_column([new \\App\\Models\\PostModel()], \'password\');'];
+
+        yield 'array_column 으로 DB 객체 읽기' => ['<?php array_column([new \\App\\Models\\PostModel()], \'db\');'];
+
+        yield 'array_column 변수 열' => ['<?php array_column($rows, $name);'];
+
+        yield 'array_column 전체 행' => ['<?php array_column($rows, null, \'id\');'];
+
+        yield 'array_column 색인 열' => ['<?php array_column($rows, \'id\', \'password\');'];
+
+        yield 'array_column 펼침' => ['<?php array_column(...[$rows, \'password\']);'];
+
+        yield 'array_column 콜백 이름' => ['<?php array_map(\'array_column\', [$rows], [\'password\']);'];
+
+        yield 'array_column 일급 호출' => ['<?php array_map(array_column(...), [$rows], [\'password\']);'];
+
+        yield 'anchor 속성으로 객체 읽기' => ['<?php echo anchor(\'/\', \'a\', $m);'];
+
+        yield 'form_open 속성으로 객체 읽기' => ['<?php echo form_open(\'/\', $m);'];
+
         yield '압축 파일 함수' => ['<?php gzopen(\'a.php\', \'w\');'];
 
         yield '이미지 저장 함수' => ['<?php imagebmp($x, \'a.php\');'];
@@ -438,6 +458,8 @@ final class ThemeContentInspectorTest extends CIUnitTestCase
             $posts = (new \App\Models\PostModel())->select('posts.id, boards.name AS board_name')
                 ->join('boards', 'boards.id = posts.board_id', 'inner')->where('is_active', 1)->whereIn('posts.id', $ids)->findAll();
             $page  = service('request')->getGet('page');
+            $urls  = array_column($menus, 'url');
+            $names = array_column($people, 'name', 'id');
             $ver   = is_file(FCPATH . 'themes/' . $css) ? filemtime(FCPATH . 'themes/' . $css) : $group->value;
             $by    = static fn (array $a, array $b): int => $a['n'] <=> $b['n'];
             usort($rows, $by);

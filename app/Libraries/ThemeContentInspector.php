@@ -42,7 +42,7 @@ final class ThemeContentInspector
         'strnatcmp', 'strncmp', 'strpos', 'strrev', 'strrpos', 'strstr', 'strtolower', 'strtoupper', 'strtr',
         'substr', 'substr_count', 'trim', 'ucfirst', 'ucwords', 'vsprintf', 'wordwrap',
         // 배열
-        'array_chunk', 'array_column', 'array_combine', 'array_count_values', 'array_diff', 'array_diff_key',
+        'array_chunk', 'array_combine', 'array_count_values', 'array_diff', 'array_diff_key',
         'array_fill', 'array_fill_keys', 'array_flip', 'array_intersect', 'array_intersect_key',
         'array_is_list', 'array_key_exists', 'array_key_first', 'array_key_last', 'array_keys', 'array_merge',
         'array_pad', 'array_pop', 'array_product', 'array_push', 'array_rand', 'array_replace', 'array_reverse',
@@ -59,9 +59,9 @@ final class ThemeContentInspector
         'rawurldecode', 'rawurlencode', 'sha1', 'uniqid', 'urldecode', 'urlencode', 'ob_end_clean',
         'ob_get_clean',
         // CodeIgniter 헬퍼
-        'anchor', 'base_url', 'character_limiter', 'csp_script_nonce', 'csp_style_nonce', 'csrf_field',
+        'base_url', 'character_limiter', 'csp_script_nonce', 'csp_style_nonce', 'csrf_field',
         'csrf_hash', 'csrf_header', 'csrf_meta', 'csrf_token', 'current_url', 'ellipsize', 'esc', 'form_close',
-        'form_open', 'lang', 'old', 'previous_url', 'route_to', 'session', 'site_url', 'uri_string', 'url_is',
+        'lang', 'old', 'previous_url', 'route_to', 'session', 'site_url', 'uri_string', 'url_is',
         'url_title', 'url_to', 'validation_errors', 'word_limiter',
         // 사이트 헬퍼
         'asset_url', 'comment_html', 'content_thumb_url', 'html_lang', 'lang_switch_url', 'locale_url',
@@ -78,7 +78,13 @@ final class ThemeContentInspector
         'is_file'      => 'path',
         'filemtime'    => 'path',
         'getimagesize' => 'path',
+        'array_column' => 'column',
     ];
+
+    /**
+     * array_column() 으로 꺼낼 수 있는 열. 이 함수는 모델의 `__get` 까지 불러 DB 접속 정보도 읽을 수 있다.
+     */
+    private const ALLOWED_COLUMNS = ['id', 'name', 'title', 'slug', 'url', 'label', 'value', 'count', 'field_type'];
 
     /**
      * `$this` 에서 부를 수 있는 메서드(소문자)
@@ -161,7 +167,8 @@ final class ThemeContentInspector
 
     /**
      * 배열·객체 형 변환은 `->` 없이 객체의 보호된 속성을 꺼내므로 막는다.
-     * 같은 이유로 객체도 받는 array_walk()·current()·end()·key()·next()·prev()·reset() 은 허용 함수에 넣지 않는다.
+     * 같은 이유로 객체도 받는 array_walk()·current()·end()·key()·next()·prev()·reset() 과
+     * 속성 인자를 배열로 바꾸는 anchor()·form_open() 은 허용 함수에 넣지 않는다.
      */
     private const DENIED_TOKENS = [
         T_ARRAY_CAST, T_OBJECT_CAST,
@@ -493,6 +500,17 @@ final class ThemeContentInspector
     }
 
     /**
+     * @param list<non-empty-list<PhpToken>> $arguments
+     */
+    private function hasOnlyAllowedColumns(array $arguments): bool
+    {
+        $pattern = '/^(?:' . implode('|', self::ALLOWED_COLUMNS) . ')$/D';
+
+        return $this->literalMatches($arguments[1] ?? null, $pattern)
+            && $this->literalMatches($arguments[2] ?? null, $pattern, true);
+    }
+
+    /**
      * `FCPATH . '...' . $변수` 처럼 이어 붙이기만 한 경로인지 본다.
      *
      * 삼항·논리 연산자가 섞이면 결과가 FCPATH 로 시작한다고 볼 수 없다(원격 주소도 열 수 있다).
@@ -560,7 +578,10 @@ final class ThemeContentInspector
                 ? null
                 : 'config() 는 \Config\I18n::class 만 쓸 수 있습니다.',
             'service' => $literal === 'request' ? null : "service() 는 'request' 만 쓸 수 있습니다.",
-            default   => $this->isPublicPath($argument)
+            'column'  => $this->hasOnlyAllowedColumns($arguments)
+                ? null
+                : 'array_column() 의 열은 ' . implode(', ', self::ALLOWED_COLUMNS) . ' 만 고정 문자열로 쓸 수 있습니다.',
+            default => $this->isPublicPath($argument)
                 ? null
                 : "파일 확인 함수의 경로는 FCPATH . '...' 처럼 이어 붙인 값만 쓸 수 있습니다.",
         };
