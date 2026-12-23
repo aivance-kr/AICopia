@@ -23,7 +23,7 @@ feature/*  ──[로컬 검증: cs + analyse + test]──▶  dev  ──[PR +
 | 개발 중 | `composer analyse` + `composer test`(필요한 부분만), 수시로 | 사람 / Claude |
 | `dev` 푸시 전 | `composer cs` + `composer analyse` + `composer test` 전체 필수 — 실패하면 푸시하지 않는다 | pre-push 훅이 강제 |
 | `feature/*` → `dev` PR | CI 없음. 코드 리뷰만 | — |
-| `dev` → `main` PR | GitHub Actions 전체(PHPStan + PHPUnit) | CI(self-hosted 러너) |
+| `dev` → `main` PR | GitHub Actions 전체(PHPStan + PHPUnit) | CI(GitHub 호스팅 러너) |
 
 `feature → dev`에 CI가 없다는 건 `dev` 브랜치가 검증받지 않은 코드를 받을 수 있다는 뜻이다. 그 상태로 여러 기능이 쌓인 뒤 배포 PR에서 처음 CI가 돌면, 어느 커밋이 깨뜨렸는지 찾는 비용이 커지고 배포가 막힌다. **로컬 검증(아래 pre-push 훅)이 유일한 방어선이므로 생략은 곧 규칙 위반이다.**
 
@@ -118,7 +118,7 @@ composer test:parallel
 
 > 순차 `composer test`(단일 `aicopia_test`)는 그대로 동작한다 — pre-push 훅은 순차를 쓰므로 로컬에서 worker DB를 만들지 않아도 된다.
 
-## 5. CI는 배포 PR에서만, self-hosted 러너에서 돈다
+## 5. CI는 배포 PR에서만, GitHub 호스팅 러너에서 돈다
 
 `.github/workflows/ci.yml`의 트리거는 **`main`을 대상으로 하는 PR로만 한정**한다.
 
@@ -130,23 +130,12 @@ on:
 
 `branches`를 비워두거나 `dev`를 포함시키면 모든 PR에서 돌아 위 정책이 무의미해진다. `dev → main` 배포 PR은 merge commit으로 머지하므로(전역 Git 워크플로우 규칙), CI가 통과한 커밋 조합이 그대로 `main`에 올라간다.
 
-### self-hosted 러너에서 돈다
+### GitHub 호스팅 러너에서 돈다
 
-GitHub 호스팅 러너(`ubuntu-latest`)가 아니라 self-hosted Linux(X64) 머신을 러너로 등록해서 돈다. `quality`·`notify` 두 잡 모두 `runs-on: [self-hosted, Linux, X64]`. 스타일·정적분석·테스트·커버리지는 `quality` 한 잡에 모여 있다 — 러너가 1대라 잡을 쪼개면 checkout·`composer install`·MySQL 기동이 중복되고, 커버리지를 별도 잡으로 두면 같은 스위트를 한 번 더 돌리게 된다.
+CI(`ci.yml`)의 모든 잡은 GitHub 호스팅 러너(`runs-on: ubuntu-latest`)에서 돈다. 공개 저장소라 포크 PR 코드가 조직 self-hosted 러너에서 실행되지 않게 하기 위해서다 — CI 잡을 self-hosted 로 되돌리지 않는다. 배포(`deploy.yml`)만 조직 self-hosted 러너를 쓴다.
 
-- **PHP/Composer**: 러너 머신에 이미 설치된 것을 그대로 쓴다(`shivammathur/setup-php` 액션 없이 `php`/`composer`가 PATH에 있다고 가정) — 그 액션은 self-hosted 러너에서 런타임을 다시 설치·relink 하다 다른 프로젝트 러너와 충돌한다. 버전은 개발 환경과 동일하게 유지해야 하며, `quality` 잡 첫 스텝이 PHP 8.5 이상 + 커버리지 드라이버(pcov/xdebug) 설치 여부를 검사해 어긋나면 즉시 실패시킨다.
-- **MySQL**: Linux 러너는 `services:` 도커 컨테이너도 지원하지만, 이 저장소는 `quality` 잡에서 `docker run`으로 직접 기동하고 `if: always()` 스텝으로 정리하는 방식을 쓴다(러너 호스트에 다른 MySQL 프로세스가 떠 있을 가능성을 대비한 포트 분리 때문).
-- **포트**: CI 전용 MySQL 컨테이너는 호스트 포트 **13306**을 쓴다(`CI_MYSQL_PORT` env로 오버라이드 가능). 러너 호스트가 기본 포트 3306을 쓰는 다른 프로세스와 공유될 수 있어 충돌을 피한다. `bin/clone-test-dbs.sh`도 5번째 인자로 포트를 받는다.
+- **외부 PR 승인**: 포크 PR 은 워크플로 파일의 `runs-on` 도 바꿀 수 있다. 외부 기여자의 실행을 승인하기 전에 `.github/workflows/` 변경이 있는지 먼저 확인한다.
+- **러너 상태**: 매 실행이 새 VM 이다. PHP 8.5·확장은 잡 첫 스텝에서 설치한다.
+- **MySQL**: `docker run` 으로 실행별 전용 네트워크에 직접 띄우고, 잡에서 접속 주소를 확인해 쓴다. 고정 호스트 포트는 쓰지 않으며 `if: always()` 스텝으로 정리한다.
 - **DB 클라이언트**: worker DB 복제는 러너 호스트의 클라이언트를 쓰지 않고 **MySQL 컨테이너 안의 `mysql`/`mysqldump`**로 한다(`MYSQL_DOCKER_CONTAINER="$CI_MYSQL_CONTAINER"`). 러너에 깔린 클라이언트가 MariaDB 판이면 MySQL 전용 옵션이 없어 옵션 파싱 단계에서 죽는다 — 실제로 러너를 Linux로 옮긴 뒤 첫 CI가 `mysqldump: unknown variable 'set-gtid-purged=OFF'`(exit 7)로 실패했다. 서버와 같은 이미지의 클라이언트를 쓰면 이 부류의 버전 불일치가 사라진다(스크립트는 지원하지 않는 덤프 옵션을 자동으로 빼기도 한다).
-- **러너 등록(1회)**: `bin/setup-ci-runner.sh` 실행 한 번으로 끝난다.
-
-```bash
-bin/setup-ci-runner.sh
-```
-
-- `gh` CLI가 인증돼 있으면 등록 토큰을 자동 발급(`gh api .../actions/runners/registration-token`)하고, 없으면 GitHub Settings → Actions → Runners → New self-hosted runner 페이지에서 발급받은 토큰을 입력받는다.
-- 최신 러너 패키지(Linux/X64)를 GitHub 공식 릴리스에서 받아 `~/actions-runners/AICopia`에 설치하고, systemd 서비스로 등록·기동한다(머신이 켜져 있으면 자동으로 리스닝).
-- 이미 등록돼 있으면 재설치 없이 상태만 출력하고 종료한다(중복 등록 방지).
-- 상태 확인/중지/제거 명령은 스크립트 실행 마지막에 출력된다.
-
-- **호스팅 러너로 되돌리려면**: `runs-on`을 `ubuntu-latest`로 바꾸고, `quality` 잡의 `docker run` MySQL 기동 스텝을 `services:` 블록으로 바꾸면 된다(포트도 표준값 3306으로 원복 가능).
+- **잡 구성**: 스타일·정적분석·테스트·커버리지는 `quality` 한 잡에 모은다 — 쪼개면 checkout·`composer install`·MySQL 기동이 중복되고 같은 스위트를 두 번 돌리게 된다.
