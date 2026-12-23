@@ -179,6 +179,20 @@ final class ThemeContentInspectorTest extends CIUnitTestCase
 
         yield 'include 펼침' => ['<?php $this->include(\'a\', ...[[\'cache\' => 60]]);'];
 
+        yield '배열 형 변환으로 속성 읽기' => ['<?php $a = (array) new \\App\\Models\\PostModel();'];
+
+        yield '객체 형 변환' => ['<?php $a = (object) $x;'];
+
+        yield 'array_walk 로 속성 바꾸기' => ['<?php $m = new \\App\\Models\\PostModel(); array_walk($m, function (&$v, $k) { $v = \'users\'; });'];
+
+        yield 'array_walk_recursive' => ['<?php array_walk_recursive($m, fn (&$v) => $v = 1);'];
+
+        yield 'current 로 속성 읽기' => ['<?php echo current($m);'];
+
+        yield 'end 로 속성 읽기' => ['<?php echo end($m);'];
+
+        yield '콜백 이름으로 넘긴 reset' => ['<?php array_map(\'reset\', [$m]);'];
+
         yield '압축 파일 함수' => ['<?php gzopen(\'a.php\', \'w\');'];
 
         yield '이미지 저장 함수' => ['<?php imagebmp($x, \'a.php\');'];

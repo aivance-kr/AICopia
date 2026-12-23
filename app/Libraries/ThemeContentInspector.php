@@ -47,8 +47,8 @@ final class ThemeContentInspector
         'array_is_list', 'array_key_exists', 'array_key_first', 'array_key_last', 'array_keys', 'array_merge',
         'array_pad', 'array_pop', 'array_product', 'array_push', 'array_rand', 'array_replace', 'array_reverse',
         'array_search', 'array_shift', 'array_slice', 'array_splice', 'array_sum', 'array_unique',
-        'array_unshift', 'array_values', 'arsort', 'asort', 'count', 'current', 'end', 'in_array', 'key',
-        'krsort', 'ksort', 'next', 'prev', 'range', 'reset', 'rsort', 'shuffle', 'sort',
+        'array_unshift', 'array_values', 'arsort', 'asort', 'count', 'in_array',
+        'krsort', 'ksort', 'range', 'rsort', 'shuffle', 'sort',
         // 숫자·형식·날짜
         'abs', 'ceil', 'floor', 'fmod', 'intdiv', 'max', 'min', 'mt_rand', 'rand', 'random_int', 'round',
         'boolval', 'floatval', 'intval', 'strval', 'is_array', 'is_bool', 'is_float', 'is_int', 'is_null',
@@ -149,8 +149,6 @@ final class ThemeContentInspector
         'ob_start'              => 0,
         'array_filter'          => 1,
         'array_reduce'          => 1,
-        'array_walk'            => 1,
-        'array_walk_recursive'  => 1,
         'usort'                 => 1,
         'uasort'                => 1,
         'uksort'                => 1,
@@ -161,10 +159,16 @@ final class ThemeContentInspector
         'array_all'             => 1,
     ];
 
+    /**
+     * 배열·객체 형 변환은 `->` 없이 객체의 보호된 속성을 꺼내므로 막는다.
+     * 같은 이유로 객체도 받는 array_walk()·current()·end()·key()·next()·prev()·reset() 은 허용 함수에 넣지 않는다.
+     */
     private const DENIED_TOKENS = [
+        T_ARRAY_CAST, T_OBJECT_CAST,
         T_EVAL, T_INCLUDE, T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE, T_HALT_COMPILER, T_GLOBAL, T_GOTO,
         T_NAMESPACE, T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM, T_CLONE,
     ];
+
     private const IMAGE_TYPES = [
         'png'  => IMAGETYPE_PNG,
         'jpg'  => IMAGETYPE_JPEG,
@@ -492,6 +496,7 @@ final class ThemeContentInspector
      * `FCPATH . '...' . $변수` 처럼 이어 붙이기만 한 경로인지 본다.
      *
      * 삼항·논리 연산자가 섞이면 결과가 FCPATH 로 시작한다고 볼 수 없다(원격 주소도 열 수 있다).
+     * 한계: 변수에 담긴 `..` 는 실행 전에 알 수 없다. 이 경로로는 파일의 존재·수정 시각·이미지 크기만 알 수 있다.
      *
      * @param list<PhpToken> $argument
      */
