@@ -47,6 +47,10 @@
     ├── js/
     │   └── main.js
     └── thumbnail.png              (관리자 미리보기 이미지)</pre>
+                    <p class="text-muted small mt-2 mb-0">
+                        업로드하면 파일 내용도 검사합니다. 명령 실행·파일 읽기/쓰기·<code>include</code>·<code>eval</code> 등이 든 PHP, 형식이 다른 이미지·폰트, 스크립트가 든 SVG는 설치되지 않습니다.
+                        테마의 PHP는 서버에서 실행되므로 <strong>출처를 믿을 수 있는 테마만</strong> 올리세요.
+                    </p>
                 </div>
             </div>
         </div>

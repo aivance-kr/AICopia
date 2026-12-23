@@ -7,6 +7,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\BaseController;
 use App\Libraries\Mailer;
 use App\Libraries\OAuth\OAuthFactory;
+use App\Libraries\ThemeContentInspector;
 use App\Models\SettingModel;
 
 class SettingController extends BaseController
@@ -151,6 +152,14 @@ class SettingController extends BaseController
         if ($missing !== []) {
             $zip->close();
             return redirect()->back()->with('error', '필수 파일 누락: ' . implode(', ', $missing));
+        }
+
+        // 파일 내용 검사 (위험한 코드·위장 파일)
+        $contentError = (new ThemeContentInspector())->inspect($zip);
+        if ($contentError !== null) {
+            $zip->close();
+
+            return redirect()->back()->with('error', $contentError);
         }
 
         // 임시 디렉토리에 압축 해제
