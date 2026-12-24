@@ -49,6 +49,11 @@ class NicePayAdapter implements PGInterface
     public function confirm(string $pgToken, int $expectedAmount): array
     {
         // pgToken = tid (나이스페이 결제 후 authResultCode=0000과 함께 전달)
+        // 브라우저를 거쳐 오는 값이 API 주소에 들어가므로 형식을 먼저 확인한다.
+        if (preg_match('/\A[A-Za-z0-9_-]{1,64}\z/', $pgToken) !== 1) {
+            return ['success' => false, 'message' => '잘못된 결제 정보입니다.'];
+        }
+
         $response = $this->request('POST', "/payments/{$pgToken}", [
             'amount' => $expectedAmount,
         ]);
@@ -58,16 +63,30 @@ class NicePayAdapter implements PGInterface
             return ['success' => false, 'message' => $response['resultMsg'] ?? 'PG 확인 실패'];
         }
 
+        // resultCode 0000 은 요청이 처리됐다는 뜻일 뿐이다. 가상계좌 발급(ready) 등은
+        // 아직 돈을 받지 않은 상태이므로 paid 만 결제 완료로 본다.
+        if (($response['status'] ?? '') !== 'paid') {
+            log_message('critical', sprintf(
+                '나이스페이 미결제 상태의 승인 응답 — 확인 필요: tid=%s, status=%s',
+                $pgToken,
+                (string) ($response['status'] ?? '없음'),
+            ));
+
+            return ['success' => false, 'message' => '결제가 완료되지 않았습니다.'];
+        }
+
         if ((int) ($response['amount'] ?? 0) !== $expectedAmount) {
             return ['success' => false, 'message' => '결제 금액 불일치'];
         }
 
         return [
-            'success' => true,
-            'tid'     => $response['tid'],
-            'method'  => $this->mapMethod($response['payMethod'] ?? ''),
-            'amount'  => (int) $response['amount'],
-            'raw'     => $response,
+            'success'      => true,
+            'tid'          => $response['tid'],
+            'method'       => $this->mapMethod($response['payMethod'] ?? ''),
+            'amount'       => (int) $response['amount'],
+            // 응답 필수값이라 비어 있으면 호출부의 주문번호 대조에서 거부된다.
+            'order_number' => (string) ($response['orderId'] ?? ''),
+            'raw'          => $response,
         ];
     }
 
@@ -95,7 +114,7 @@ class NicePayAdapter implements PGInterface
      * @param  array<string, mixed> $body
      * @return array<string, mixed>
      */
-    private function request(string $method, string $path, array $body = []): array
+    protected function request(string $method, string $path, array $body = []): array
     {
         $ch = curl_init($this->apiBase . $path);
         curl_setopt_array($ch, [

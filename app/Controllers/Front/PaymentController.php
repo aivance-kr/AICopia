@@ -159,6 +159,22 @@ class PaymentController extends BaseController
             return $this->failWithCharge($mismatch, $snapshot, $pgProvider, $attemptId, $legacyOrderId, $charge);
         }
 
+        // 주문번호 대조 — 다른 주문의 승인으로 이 주문을 확정하지 못하게 한다.
+        // PG 가 주문번호를 돌려주지 않으면 order_number 가 없고, 이때는 대조하지 않는다.
+        if (isset($result['order_number']) && $result['order_number'] !== (string) $snapshot['order_number']) {
+            log_message(
+                'critical',
+                "결제 주문번호 불일치: attempt_id={$attemptId}, order_id={$legacyOrderId}, expected={$snapshot['order_number']}"
+            );
+
+            // TODO(#214): 레거시 order_id 분기 제거 시 이 조건도 함께 정리한다.
+            $mismatch = $attemptId > 0
+                ? $this->orderModel->compensateChargedAttempt($snapshot, ConversionFailure::OrderMismatch, $charge)
+                : ConversionResult::failed(ConversionFailure::OrderMismatch);
+
+            return $this->failWithCharge($mismatch, $snapshot, $pgProvider, $attemptId, $legacyOrderId, $charge);
+        }
+
         // 재고 차감 + 주문 생성 (트랜잭션)
         // TODO(#214): 레거시 order_id 분기 — 다음 릴리스에서 else 절(confirmPaid 호출)을 제거한다.
         $conversion = $attemptId > 0

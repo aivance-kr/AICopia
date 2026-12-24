@@ -17,6 +17,9 @@ interface PGInterface
     /**
      * 서버사이드 결제 확인 — PG에 승인 요청 후 결과 반환
      * 반환: ['success' => bool, 'tid' => string, 'method' => string, 'amount' => int, 'raw' => array]
+     * PG 가 승인된 거래의 주문번호를 알려주면 'order_number' 도 함께 돌려준다 —
+     * 다른 주문의 승인인지는 호출부(PaymentController)가 대조한다.
+     * 가상계좌 발급처럼 아직 입금되지 않은 거래는 success=false 여야 한다.
      *
      * @return array<string, mixed>
      */
