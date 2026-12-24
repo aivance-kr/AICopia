@@ -75,7 +75,8 @@ jobs:
           fingerprint: ${{ secrets.SSH_HOST_FINGERPRINT }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: ${{ secrets.SSH_PORT || '22' }}
+          # Tailscale 정책이 이 포트만 허용한다. 바꾸려면 정책도 함께 바꾼다.
+          port: 22
           # script_stop 은 명령마다 $?를 검사해 non-zero면 중단하는데, if 조건의
           # [ ... ] 나 || / && 처럼 정상적으로 non-zero를 반환하는 명령까지 실패로
           # 오인해 중단시킨다(원격 셸이 zsh일 때 특히). 그래서 끄고, 스크립트 자체의
