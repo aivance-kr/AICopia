@@ -82,21 +82,14 @@ class BoardManagerController extends BaseController
         return redirect()->to('/admin/boards')->with('success', '수정되었습니다.');
     }
 
-    // 게시판의 게시글 관리
-    public function posts(int $boardId): string
+    // 게시판의 게시글 관리 — 전체 게시물 화면을 해당 게시판으로 걸러서 보여준다
+    public function posts(int $boardId): \CodeIgniter\HTTP\RedirectResponse
     {
-        $board = $this->boardModel->find($boardId);
-        $page  = (int) ($this->request->getGet('page') ?? 1);
-        $list  = $this->postModel->getList($boardId, $page, 20);
-        $total = $this->postModel->getTotalCount($boardId);
+        if ($this->boardModel->find($boardId) === null) {
+            return redirect()->to('/admin/boards')->with('error', '게시판을 찾을 수 없습니다.');
+        }
 
-        return $this->render('admin/board/posts', [
-            'board'       => $board,
-            'posts'       => $list['posts'],
-            'notices'     => $list['notices'],
-            'currentPage' => $page,
-            'totalPages'  => (int) ceil($total / 20),
-        ]);
+        return redirect()->to("/admin/posts?board_id={$boardId}");
     }
 
     // 게시글 강제 삭제
