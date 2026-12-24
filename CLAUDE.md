@@ -45,6 +45,7 @@ composer check               # cs + analyse + test 일괄
 | `php spark stats:purge-logs` | `PurgeAccessLogs` | 오래된 접속 로그 정리 |
 | `php spark ai:work` | `WorkAiJobs` | 대기 중인 AI 작업 처리 (`ai_jobs` 테이블) |
 | `php spark users:purge-withdrawn [일수]` | `PurgeWithdrawnUsers` | 보관 기간 경과 탈퇴회원 개인정보 파기 |
+| `php spark settings:encrypt` | `EncryptSettings` | 평문으로 저장된 API 키·비밀번호 암호화 (1회성, `encryption.key` 필요) |
 
 **크론 (운영 환경 — 단 1줄 등록):**
 ```
@@ -65,6 +66,7 @@ cp vendor/codeigniter4/framework/env .env   # 이후 편집: DB, CI_ENVIRONMENT,
 # .env 에서 database.default.DBDriver / database.tests.DBDriver 줄은 삭제한다.
 #   (그 줄이 있으면 Registrar 의 타임존 인식 드라이버가 무시된다 — 아래 "타임존 규약" 참고)
 # $appTimezone 은 Config/Registrar.php 에서 Asia/Seoul 로 고정되므로 App.php 는 손대지 않는다.
+php spark key:generate         # .env 에 encryption.key 생성 (API 키 암호화) — 이미 있으면 다시 만들지 않는다
 php spark migrate              # 테이블 생성 + 기본 데이터 시드
 ```
 
@@ -97,6 +99,8 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 // 내보내기
 $spreadsheet = new Spreadsheet();
+// 사용자 입력이 '=' 로 시작해도 수식이 되지 않게 한다
+$spreadsheet->setValueBinder(new \PhpOffice\PhpSpreadsheet\Cell\StringValueBinder()->setNumericConversion(false));
 $sheet = $spreadsheet->getActiveSheet();
 $sheet->fromArray($rows, null, 'A1');
 
