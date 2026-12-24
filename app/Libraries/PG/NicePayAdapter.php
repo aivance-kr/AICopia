@@ -90,12 +90,21 @@ class NicePayAdapter implements PGInterface
         ];
     }
 
-    /** @return array{success: bool, message: string} */
+    /**
+     * 승인 금액 전액을 취소한다.
+     *
+     * 금액 필드(cancelAmt)를 보내면 부분취소로 처리될 수 있어 비워 둔다 — 비우면 전액취소다.
+     *
+     * @return array{success: bool, message: string}
+     */
     public function cancel(string $pgTid, int $amount, string $reason): array
     {
         $response = $this->request('POST', "/payments/{$pgTid}/cancel", [
-            'reason' => $reason,
-            'amount' => $amount,
+            // 규격상 100바이트까지 허용한다.
+            'reason'  => mb_strcut($reason, 0, 100, 'UTF-8'),
+            // 원 주문번호가 아니라 취소 요청번호다. 한 번 쓴 번호는 취소가 실패했어도
+            // 거부되므로(U112) 재시도할 수 있게 요청마다 새로 만든다.
+            'orderId' => 'CXL-' . bin2hex(random_bytes(16)),
         ]);
 
         $success = ($response['resultCode'] ?? '') === '0000';

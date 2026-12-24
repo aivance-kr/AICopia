@@ -23,6 +23,9 @@ final class PgConfirmVerificationTest extends CIUnitTestCase
             /** @var list<string> */
             public array $paths = [];
 
+            /** @var list<array<string, mixed>> */
+            public array $bodies = [];
+
             /** @param array<string, mixed> $response */
             public function __construct(private readonly array $response)
             {
@@ -31,7 +34,8 @@ final class PgConfirmVerificationTest extends CIUnitTestCase
 
             protected function request(string $method, string $path, array $body = []): array
             {
-                $this->paths[] = $path;
+                $this->paths[]  = $path;
+                $this->bodies[] = $body;
 
                 return $this->response;
             }
@@ -115,6 +119,29 @@ final class PgConfirmVerificationTest extends CIUnitTestCase
     public function testNicepayMissingOrderIdNeverMatches(): void
     {
         $this->assertSame('', $this->nicepay(self::niceResponse(['orderId' => null]))->confirm('T1', 1000)['order_number']);
+    }
+
+    /** 취소 규격: reason·orderId 필수, 금액을 비우면 전액취소. 취소 요청번호는 재사용할 수 없다. */
+    public function testNicepayCancelSendsRequiredFieldsWithFreshRequestNumber(): void
+    {
+        $adapter = $this->nicepay(['resultCode' => '0000', 'status' => 'cancelled']);
+
+        $this->assertTrue($adapter->cancel('T1', 1000, str_repeat('가', 50))['success']);
+        $adapter->cancel('T1', 1000, '주문 취소');
+
+        [$first, $second] = $adapter->bodies;
+        $this->assertSame(['/payments/T1/cancel', '/payments/T1/cancel'], $adapter->paths);
+        $this->assertSame(['reason', 'orderId'], array_keys($first));
+        $this->assertSame(str_repeat('가', 33), $first['reason'], '100바이트를 넘거나 글자가 깨지면 안 된다.');
+        $this->assertMatchesRegularExpression('/\A[A-Za-z0-9-]{1,64}\z/', $first['orderId']);
+        $this->assertNotSame($first['orderId'], $second['orderId']);
+    }
+
+    public function testNicepayCancelFailureReturnsPgMessage(): void
+    {
+        $result = $this->nicepay(['resultCode' => 'U112', 'resultMsg' => '이미 사용된 OrderId 입니다.'])->cancel('T1', 1000, '취소');
+
+        $this->assertSame(['success' => false, 'message' => '이미 사용된 OrderId 입니다.'], $result);
     }
 
     public function testInicisRejectsVirtualAccount(): void
