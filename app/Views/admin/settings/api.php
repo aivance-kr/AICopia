@@ -20,6 +20,13 @@
     </li>
 </ul>
 
+<?php if (! $canEncrypt): ?>
+<div class="alert alert-warning small" style="max-width:600px">
+    서버에 암호화 키(<code>encryption.key</code>)가 없어 API 키가 암호화되지 않은 상태로 저장됩니다.
+    서버에서 <code>php spark key:generate</code>와 <code>php spark settings:encrypt</code>를 차례로 실행해 주세요.
+</div>
+<?php endif; ?>
+
 <form method="post" action="/admin/settings/api" style="max-width:600px">
     <?= csrf_field() ?>
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Libraries\SettingCipher;
 use CodeIgniter\Model;
 
 class SettingModel extends Model
@@ -19,7 +20,8 @@ class SettingModel extends Model
      */
     public function getAllAsMap(): array
     {
-        return (array) cache()->remember('site_settings', 3600, function (): array {
+        // 캐시 파일에도 평문이 남지 않도록 저장된 값 그대로 캐시하고 꺼낸 뒤에 푼다.
+        $map = (array) cache()->remember('site_settings', 3600, function (): array {
             $rows = $this->findAll();
             $map  = [];
             foreach ($rows as $row) {
@@ -27,6 +29,14 @@ class SettingModel extends Model
             }
             return $map;
         });
+
+        foreach (SettingCipher::SECRET_KEYS as $key) {
+            if (isset($map[$key])) {
+                $map[$key] = SettingCipher::decrypt((string) $map[$key]) ?? '';
+            }
+        }
+
+        return $map;
     }
 
     /**
@@ -36,7 +46,14 @@ class SettingModel extends Model
      */
     public function getGroup(string $group): array
     {
-        return $this->where('group', $group)->orderBy('id')->findAll();
+        $rows = $this->where('group', $group)->orderBy('id')->findAll();
+        foreach ($rows as &$row) {
+            if (SettingCipher::isSecret($row['key'])) {
+                $row['value'] = SettingCipher::decrypt((string) $row['value']) ?? '';
+            }
+        }
+
+        return $rows;
     }
 
     /**
@@ -53,6 +70,13 @@ class SettingModel extends Model
         $now = date('Y-m-d H:i:s');
         foreach ($data as $key => $value) {
             $existing = $this->where('key', $key)->first();
+            if (SettingCipher::isSecret($key)) {
+                // 풀 수 없는 값은 화면에 빈칸으로 보인다. 그 빈칸으로 원본을 덮어쓰지 않는다.
+                if ((string) $value === '' && $existing && SettingCipher::decrypt((string) $existing['value']) === null) {
+                    continue;
+                }
+                $value = SettingCipher::encrypt((string) $value);
+            }
             if ($existing) {
                 $this->update($existing['id'], ['value' => $value, 'updated_at' => $now]);
             } else {
@@ -61,5 +85,20 @@ class SettingModel extends Model
             }
         }
         cache()->delete('site_settings');
+    }
+
+    /** 평문으로 저장된 비밀 설정을 암호화한다. @return int 암호화한 개수 */
+    public function encryptStoredSecrets(): int
+    {
+        $plain = [];
+        foreach ($this->whereIn('key', SettingCipher::SECRET_KEYS)->findAll() as $row) {
+            if ((string) $row['value'] !== '' && ! SettingCipher::isEncrypted((string) $row['value'])) {
+                $plain[$row['key']] = $row['value'];
+            }
+        }
+
+        $this->saveSettings($plain);
+
+        return count($plain);
     }
 }
