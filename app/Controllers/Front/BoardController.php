@@ -358,7 +358,17 @@ class BoardController extends BaseController
     public function commentStore(string $boardSlug, int $postId): \CodeIgniter\HTTP\RedirectResponse
     {
         $board = $this->boardModel->getBySlug($boardSlug);
-        if (! $board || ! $this->checkPermission($board['write_permission'])) {
+        $post  = $this->postModel->find($postId);
+
+        // 권한은 주소의 게시판으로 판단하므로 글이 정말 그 게시판에 있는지 먼저 확인한다.
+        if (! $board || ! $post || (int) $post['board_id'] !== (int) $board['id']) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+
+        // 읽을 수 없는 글에는 댓글도 쓸 수 없다.
+        if (! $this->checkPermission($board['write_permission'])
+            || ! $this->checkPermission($board['read_permission'])
+            || ($post['is_secret'] && ! $this->canAccessSecret($post))) {
             return redirect()->back()->with('error', '권한이 없습니다.');
         }
 
@@ -388,7 +398,7 @@ class BoardController extends BaseController
     public function commentDelete(string $boardSlug, int $postId, int $commentId): \CodeIgniter\HTTP\RedirectResponse
     {
         $comment = $this->commentModel->find($commentId);
-        if (! $comment) {
+        if (! $comment || (int) $comment['post_id'] !== $postId) {
             return redirect()->back()->with('error', '댓글을 찾을 수 없습니다.');
         }
 

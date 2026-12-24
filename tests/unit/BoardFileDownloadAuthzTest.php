@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Controllers\Front\BoardController;
+use CodeIgniter\Exceptions\PageNotFoundException;
+use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\RedirectResponse;
+use CodeIgniter\HTTP\SiteURI;
+use CodeIgniter\HTTP\UserAgent;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
 
@@ -312,5 +316,56 @@ final class BoardFileDownloadAuthzTest extends CIUnitTestCase
             $result,
             '회원전용 게시판 첨부 다운로드가 회원에게 막혔다',
         );
+    }
+
+    // ── 댓글도 같은 관문을 통과해야 한다 ─────────────────────────────────────
+
+    private function comment(int $boardId, int $postId): void
+    {
+        $post    = ['content' => '댓글', 'author_name' => '손님', 'author_password' => '1234'];
+        $config  = config('App');
+        $request = new IncomingRequest($config, new SiteURI($config, 'board/x'), null, new UserAgent());
+        $request->setMethod('POST');
+        $request->setGlobal('post', $post);
+        $request->setGlobal('request', $post);
+
+        $controller = new BoardController();
+        $controller->initController($request, service('response'), service('logger'));
+        $slug = db_connect()->table('boards')->where('id', $boardId)->get()->getRowArray()['slug'];
+        $controller->commentStore($slug, $postId);
+    }
+
+    private function commentCount(int $postId): int
+    {
+        return db_connect()->table('post_comments')->where('post_id', $postId)->countAllResults();
+    }
+
+    public function testCommentRequiresPostToBelongToBoard(): void
+    {
+        $open   = $this->insertBoard('guest');
+        $postId = $this->insertPost($this->insertBoard('admin'));
+        db_connect()->table('boards')->where('id', $open)->update(['write_permission' => 'guest']);
+
+        try {
+            $this->comment($open, $postId);
+            $this->fail('다른 게시판의 글에 댓글이 허용됐다');
+        } catch (PageNotFoundException) {
+            $this->assertSame(0, $this->commentCount($postId));
+        }
+    }
+
+    public function testCommentOnUnreadableSecretPostIsRejected(): void
+    {
+        $boardId = $this->insertBoard('guest');
+        db_connect()->table('boards')->where('id', $boardId)->update(['write_permission' => 'guest']);
+        $secret = $this->insertPost($boardId, true, $this->insertUser());
+        $public = $this->insertPost($boardId);
+
+        $this->comment($boardId, $secret);
+        $this->comment($boardId, $public);
+
+        $this->assertSame(0, $this->commentCount($secret));
+        $this->assertSame(1, $this->commentCount($public));
+        db_connect()->table('post_comments')->where('post_id', $public)->delete();
     }
 }
