@@ -361,11 +361,16 @@ class MyPageController extends BaseController
         }
 
         $success = $this->orderModel->cancelOrder($orderId, $userId);
+        $message = '취소할 수 없는 주문입니다.';
 
-        return $this->response->setJSON([
-            'success' => $success,
-            'message' => $success ? '주문이 취소되었습니다.' : '취소할 수 없는 주문입니다.',
-        ]);
+        if ($success) {
+            // 환불은 관리자가 확인 후 처리하므로 "자동 환불"로 안내하지 않는다.
+            $message = $this->orderModel->findRefundPendingPayment($orderId) !== null
+                ? '주문이 취소되었습니다. 결제하신 금액은 확인 후 환불해 드립니다.'
+                : '주문이 취소되었습니다.';
+        }
+
+        return $this->response->setJSON(['success' => $success, 'message' => $message]);
     }
 
     /** POST /mypage/orders/reorder — 주문 상품을 장바구니에 다시 담기 */

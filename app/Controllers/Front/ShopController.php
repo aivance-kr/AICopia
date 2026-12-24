@@ -370,35 +370,28 @@ class ShopController extends BaseController
             }
         }
 
-        $reviewId = $this->reviewModel->insert([
-            'product_id'  => $product['id'],
-            'order_id'    => $orderId,
-            'user_id'     => $userId,
-            'content'     => $content,
-            'rating'      => $rating,
-            'is_rewarded' => 0,
-        ]);
+        $rewarded = mb_strlen($content) >= 30 && $uploadedImages !== [];
+        $reviewId = $this->reviewModel->createForOrder([
+            'product_id' => (int) $product['id'],
+            'order_id'   => $orderId,
+            'user_id'    => $userId,
+            'content'    => $content,
+            'rating'     => $rating,
+        ], $uploadedImages, $rewarded);
 
-        if ($reviewId === false || $reviewId === 0) {
-            return $this->response->setJSON(['success' => false, 'message' => '리뷰 등록에 실패했습니다.']);
-        }
+        if ($reviewId === null) {
+            // 저장되지 않은 리뷰의 이미지가 공개 폴더에 남지 않게 지운다.
+            foreach ($uploadedImages as $path) {
+                unlink(FCPATH . ltrim($path, '/'));
+            }
 
-        $reviewId = (int) $reviewId;
-        $sort     = 0;
-        foreach ($uploadedImages as $path) {
-            $this->reviewModel->db->table('product_review_images')->insert([
-                'review_id'  => $reviewId,
-                'image_path' => $path,
-                'sort_order' => $sort++,
-                'created_at' => date('Y-m-d H:i:s'),
-            ]);
+            return $this->response->setJSON(['success' => false, 'message' => '이미 리뷰를 작성했거나 등록할 수 없는 주문입니다.']);
         }
 
         // AI 리뷰 요약 재생성 (백그라운드 워커가 처리)
         \App\Libraries\AiProvider\ReviewSummaryHandler::enqueue((int) $product['id']);
 
-        if (mb_strlen($content) >= 30 && count($uploadedImages) >= 1) {
-            $this->reviewModel->grantPoints($reviewId, $userId);
+        if ($rewarded) {
             return $this->response->setJSON(['success' => true, 'message' => '리뷰가 등록되었습니다. 150 포인트가 적립되었습니다!']);
         }
 

@@ -135,6 +135,55 @@ class ProductReviewModel extends Model
         return $row ? (int) $row->id : null;
     }
 
+    /**
+     * 리뷰·이미지 저장과 포인트 지급을 한 트랜잭션으로 처리한다.
+     *
+     * canWriteReview() 의 확인만으로는 동시에 들어온 요청이 모두 통과하므로,
+     * 주문 행을 잠근 뒤 "이 주문에 쓴 리뷰가 없다"를 다시 확인한다.
+     *
+     * @param  array{product_id: int, order_id: int, user_id: int, content: string, rating: int} $data
+     * @param  list<string>                                                                       $imagePaths
+     * @return int|null 저장된 리뷰 id. 이미 작성했거나 작성할 수 없는 주문이면 null
+     */
+    public function createForOrder(array $data, array $imagePaths, bool $reward): ?int
+    {
+        $this->db->transStart();
+
+        $order = $this->db->query(
+            'SELECT id FROM orders WHERE id = ? AND user_id = ? AND status = ? FOR UPDATE',
+            [$data['order_id'], $data['user_id'], 'delivered']
+        )->getRowArray();
+
+        $alreadyWritten = $order !== null && $this->db->table('product_reviews')
+            ->where('order_id', $data['order_id'])
+            ->where('user_id', $data['user_id'])
+            ->countAllResults() > 0;
+
+        if ($order === null || $alreadyWritten) {
+            $this->db->transRollback();
+            return null;
+        }
+
+        $reviewId = (int) $this->insert($data + ['is_rewarded' => 0]);
+
+        foreach ($imagePaths as $sort => $path) {
+            $this->db->table('product_review_images')->insert([
+                'review_id'  => $reviewId,
+                'image_path' => $path,
+                'sort_order' => $sort,
+                'created_at' => date('Y-m-d H:i:s'),
+            ]);
+        }
+
+        if ($reward) {
+            $this->grantPoints($reviewId, $data['user_id']);
+        }
+
+        $this->db->transComplete();
+
+        return $reviewId > 0 && $this->db->transStatus() ? $reviewId : null;
+    }
+
     /** 리뷰 작성 후 포인트 지급 (사진 1장 이상 + 30자 이상) */
     public function grantPoints(int $reviewId, int $userId): void
     {

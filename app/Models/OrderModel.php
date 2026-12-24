@@ -97,10 +97,7 @@ class OrderModel extends Model
     {
         $this->db->transStart();
 
-        $order = $this->db->table('orders')
-            ->where('id', $orderId)
-            ->where('status', 'awaiting_payment')
-            ->get()->getRowArray();
+        $order = $this->lockOrder($orderId, ['awaiting_payment']);
 
         if (! $order) {
             $this->db->transRollback();
@@ -551,10 +548,7 @@ class OrderModel extends Model
     {
         $this->db->transStart();
 
-        $order = $this->db->table('orders')
-            ->where('id', $orderId)
-            ->where('status', 'pending')
-            ->get()->getRowArray();
+        $order = $this->lockOrder($orderId, ['pending']);
 
         if (! $order) {
             $this->db->transRollback();
@@ -633,17 +627,57 @@ class OrderModel extends Model
     }
 
     /**
+     * 상태 전이를 위해 주문 행을 잠그고 읽는다. 허용 상태가 아니면 null.
+     *
+     * 잠금 없이 읽으면 동시 요청이 모두 같은 이전 상태를 보고 재고·쿠폰·포인트를
+     * 각자 되돌린다. 상태를 바꾸는 메서드는 모두 트랜잭션을 연 뒤 이 메서드로
+     * 주문을 읽어야 한다(트랜잭션 밖에서는 잠금이 바로 풀린다).
+     *
+     * @param  list<string>              $statuses 전이를 허용하는 현재 상태
+     * @return array<string, mixed>|null
+     */
+    private function lockOrder(int $orderId, array $statuses, ?int $userId = null): ?array
+    {
+        $order = $this->db->query('SELECT * FROM orders WHERE id = ? FOR UPDATE', [$orderId])->getRowArray();
+
+        if (! $order || ! in_array($order['status'], $statuses, true)) {
+            return null;
+        }
+
+        if ($userId !== null && (int) $order['user_id'] !== $userId) {
+            return null;
+        }
+
+        return $order;
+    }
+
+    /**
+     * 취소되는 주문의 결제행 중 돌려줄 돈이 없는 것(무료 주문)만 닫는다.
+     *
+     * 실제로 받은 돈(PG 승인·무통장 입금)은 'paid' 로 남겨야 관리자
+     * "환불 필요" 목록에 뜬다(→ findRefundPending()). 환불하지 않은 결제를
+     * 'cancelled' 로 바꾸면 환불이 필요하다는 흔적이 사라진다.
+     */
+    private function closeUnchargedPayments(int $orderId): void
+    {
+        $this->db->table('payments')
+            ->where('order_id', $orderId)
+            ->where('status', 'paid')
+            ->where('pg_tid IS NULL', null, false)
+            ->where('pg_provider !=', 'bank_transfer')
+            ->update(['status' => 'cancelled', 'cancelled_at' => date('Y-m-d H:i:s')]);
+    }
+
+    /**
      * 주문 취소 + 재고/쿠폰/포인트 복구
+     *
+     * 이미 결제된 금액은 자동으로 환불하지 않고 관리자 "환불 필요" 목록에 남긴다.
      */
     public function cancelOrder(int $orderId, int $userId): bool
     {
         $this->db->transStart();
 
-        $order = $this->db->table('orders')
-            ->where('id', $orderId)
-            ->where('user_id', $userId)
-            ->whereIn('status', ['pending', 'awaiting_payment', 'paid'])
-            ->get()->getRowArray();
+        $order = $this->lockOrder($orderId, ['pending', 'awaiting_payment', 'paid'], $userId);
 
         if (! $order) {
             $this->db->transRollback();
@@ -655,10 +689,7 @@ class OrderModel extends Model
             foreach ($items as $item) {
                 $this->restoreItemStock($item);
             }
-            $this->db->table('payments')
-                ->where('order_id', $orderId)
-                ->where('status', 'paid')
-                ->update(['status' => 'cancelled', 'cancelled_at' => date('Y-m-d H:i:s')]);
+            $this->closeUnchargedPayments($orderId);
         }
 
         $this->restoreCoupon($order);
@@ -684,14 +715,22 @@ class OrderModel extends Model
         $cutoff = date('Y-m-d H:i:s', strtotime("-{$minutesOld} minutes"));
         $now    = date('Y-m-d H:i:s');
 
-        $orders = $this->db->table('orders')
+        $candidates = $this->db->table('orders')
+            ->select('id')
             ->where('status', 'pending')
             ->where('created_at <', $cutoff)
             ->get()->getResultArray();
 
         $count = 0;
-        foreach ($orders as $order) {
+        foreach ($candidates as $candidate) {
             $this->db->transStart();
+
+            // 목록을 읽은 뒤 결제·취소가 먼저 끝났을 수 있으므로 잠그고 다시 확인한다.
+            $order = $this->lockOrder((int) $candidate['id'], ['pending']);
+            if (! $order) {
+                $this->db->transRollback();
+                continue;
+            }
 
             $this->restoreCoupon($order);
             $this->restorePoints($order, 'expire');
@@ -722,12 +761,17 @@ class OrderModel extends Model
             'refund_requested' => 'refunded',
         ];
 
-        $order = $this->find($orderId);
-        if (! $order) {
+        $from = array_search($newStatus, $allowed, true);
+        if ($from === false) {
             return false;
         }
 
-        if (($allowed[$order['status']] ?? null) !== $newStatus) {
+        $this->db->transStart();
+
+        // 동시에 들어온 같은 요청 중 하나만 전이를 확정해야 포인트가 한 번만 적립된다.
+        $order = $this->lockOrder($orderId, [$from]);
+        if (! $order) {
+            $this->db->transRollback();
             return false;
         }
 
@@ -736,16 +780,14 @@ class OrderModel extends Model
             if ($newStatus === 'delivered') {
                 $fields['delivered_at'] = date('Y-m-d H:i:s');
             }
-            $ok = $this->update($orderId, $fields);
-            if ($ok) {
-                $this->writeStatusLog($orderId, $order['status'], $newStatus);
-            }
-            return $ok;
+            $this->update($orderId, $fields);
+            $this->writeStatusLog($orderId, $order['status'], $newStatus);
+
+            $this->db->transComplete();
+            return $this->db->transStatus();
         }
 
         // delivered 전환 + 포인트 적립 확정
-        $this->db->transStart();
-
         $this->update($orderId, ['status' => 'delivered', 'delivered_at' => date('Y-m-d H:i:s')]);
 
         $this->db->query(
@@ -784,15 +826,12 @@ class OrderModel extends Model
         return $ok;
     }
 
-    /** 관리자 강제 취소 */
+    /** 관리자 강제 취소 — 결제된 금액은 cancelOrder() 처럼 "환불 필요" 목록에 남긴다. */
     public function adminCancel(int $orderId): bool
     {
         $this->db->transStart();
 
-        $order = $this->db->table('orders')
-            ->whereIn('status', ['pending', 'awaiting_payment', 'paid', 'preparing'])
-            ->where('id', $orderId)
-            ->get()->getRowArray();
+        $order = $this->lockOrder($orderId, ['pending', 'awaiting_payment', 'paid', 'preparing']);
 
         if (! $order) {
             $this->db->transRollback();
@@ -804,10 +843,7 @@ class OrderModel extends Model
             foreach ($items as $item) {
                 $this->restoreItemStock($item);
             }
-            $this->db->table('payments')
-                ->where('order_id', $orderId)
-                ->where('status', 'paid')
-                ->update(['status' => 'cancelled', 'cancelled_at' => date('Y-m-d H:i:s')]);
+            $this->closeUnchargedPayments($orderId);
         }
 
         $this->restoreCoupon($order);
@@ -827,12 +863,13 @@ class OrderModel extends Model
     /** 환불 완료 처리 — 쿠폰 복구 + 포인트 환급 + 적립 취소 */
     public function markRefunded(int $orderId): bool
     {
-        $order = $this->where('id', $orderId)->where('status', 'refund_requested')->first();
+        $this->db->transStart();
+
+        $order = $this->lockOrder($orderId, ['refund_requested']);
         if (! $order) {
+            $this->db->transRollback();
             return false;
         }
-
-        $this->db->transStart();
 
         $this->update($orderId, ['status' => 'refunded']);
 
@@ -913,24 +950,21 @@ class OrderModel extends Model
             return false;
         }
 
-        $order = $this->db->table('orders')
-            ->where('id', $orderId)
-            ->where('user_id', $userId)
-            ->where('status', 'delivered')
-            ->get()->getRowArray();
+        $this->db->transStart();
 
+        $order = $this->lockOrder($orderId, ['delivered'], $userId);
         if (! $order) {
+            $this->db->transRollback();
             return false;
         }
 
         // delivered_at 기준 7일 초과 시 거부 (컬럼이 없는 구 주문은 허용)
         if (!empty($order['delivered_at']) && time() > strtotime((string) $order['delivered_at']) + 7 * 24 * 3600) {
+            $this->db->transRollback();
             return false;
         }
 
         $label = self::RETURN_REASON_CODES[$reasonCode]['label'];
-
-        $this->db->transStart();
 
         $this->db->table('orders')->where('id', $orderId)->update([
             'status'             => 'return_requested',
@@ -949,12 +983,13 @@ class OrderModel extends Model
     /** 반품 승인 — 재고·쿠폰·포인트 복구 후 return_approved 처리 (환불은 confirmReturnRefund에서) */
     public function approveReturn(int $orderId): bool
     {
-        $order = $this->where('id', $orderId)->where('status', 'return_requested')->first();
+        $this->db->transStart();
+
+        $order = $this->lockOrder($orderId, ['return_requested']);
         if (! $order) {
+            $this->db->transRollback();
             return false;
         }
-
-        $this->db->transStart();
 
         $items = $this->db->table('order_items')->where('order_id', $orderId)->get()->getResultArray();
         foreach ($items as $item) {
@@ -998,12 +1033,13 @@ class OrderModel extends Model
     /** 반품 거부 — delivered 상태로 복원 */
     public function rejectReturn(int $orderId): bool
     {
-        $order = $this->where('id', $orderId)->where('status', 'return_requested')->first();
+        $this->db->transStart();
+
+        $order = $this->lockOrder($orderId, ['return_requested']);
         if (! $order) {
+            $this->db->transRollback();
             return false;
         }
-
-        $this->db->transStart();
 
         $this->db->table('orders')->where('id', $orderId)->update(['status' => 'delivered']);
 
@@ -1016,12 +1052,13 @@ class OrderModel extends Model
     /** 환불 완료 확인 — PG 콘솔에서 환불 후 호출 (return_approved → refunded) */
     public function confirmReturnRefund(int $orderId): bool
     {
-        $order = $this->where('id', $orderId)->where('status', 'return_approved')->first();
+        $this->db->transStart();
+
+        $order = $this->lockOrder($orderId, ['return_approved']);
         if (! $order) {
+            $this->db->transRollback();
             return false;
         }
-
-        $this->db->transStart();
 
         $this->db->table('payments')
             ->where('order_id', $orderId)
@@ -1043,23 +1080,20 @@ class OrderModel extends Model
             return false;
         }
 
-        $order = $this->db->table('orders')
-            ->where('id', $orderId)
-            ->where('user_id', $userId)
-            ->where('status', 'delivered')
-            ->get()->getRowArray();
+        $this->db->transStart();
 
+        $order = $this->lockOrder($orderId, ['delivered'], $userId);
         if (! $order) {
+            $this->db->transRollback();
             return false;
         }
 
         if (!empty($order['delivered_at']) && time() > strtotime((string) $order['delivered_at']) + 7 * 24 * 3600) {
+            $this->db->transRollback();
             return false;
         }
 
         $label = self::EXCHANGE_REASON_CODES[$reasonCode]['label'];
-
-        $this->db->transStart();
 
         $this->db->table('orders')->where('id', $orderId)->update([
             'status'                => 'exchange_requested',
@@ -1078,12 +1112,13 @@ class OrderModel extends Model
     /** 교환 승인 — 원상품 재고 복구 (쿠폰·포인트는 유지) */
     public function approveExchange(int $orderId): bool
     {
-        $order = $this->where('id', $orderId)->where('status', 'exchange_requested')->first();
+        $this->db->transStart();
+
+        $order = $this->lockOrder($orderId, ['exchange_requested']);
         if (! $order) {
+            $this->db->transRollback();
             return false;
         }
-
-        $this->db->transStart();
 
         $items = $this->db->table('order_items')->where('order_id', $orderId)->get()->getResultArray();
         foreach ($items as $item) {
@@ -1101,12 +1136,13 @@ class OrderModel extends Model
     /** 교환 거부 — delivered 복원 */
     public function rejectExchange(int $orderId): bool
     {
-        $order = $this->where('id', $orderId)->where('status', 'exchange_requested')->first();
+        $this->db->transStart();
+
+        $order = $this->lockOrder($orderId, ['exchange_requested']);
         if (! $order) {
+            $this->db->transRollback();
             return false;
         }
-
-        $this->db->transStart();
 
         $this->db->table('orders')->where('id', $orderId)->update(['status' => 'delivered']);
 
@@ -1130,11 +1166,6 @@ class OrderModel extends Model
      */
     public function completeExchange(int $orderId, array $exchangeItems, array $tracking = []): bool
     {
-        $order = $this->where('id', $orderId)->where('status', 'exchange_approved')->first();
-        if (! $order) {
-            return false;
-        }
-
         if ($exchangeItems === []) {
             return false;
         }
@@ -1155,6 +1186,11 @@ class OrderModel extends Model
         }
 
         $this->db->transStart();
+
+        if ($this->lockOrder($orderId, ['exchange_approved']) === null) {
+            $this->db->transRollback();
+            return false;
+        }
 
         $now = date('Y-m-d H:i:s');
         foreach ($exchangeItems as $item) {
@@ -1486,10 +1522,7 @@ class OrderModel extends Model
         $this->db->resetTransStatus();
         $this->db->transStart();
 
-        $order = $this->db->table('orders')
-            ->where('id', $orderId)
-            ->whereIn('status', ['pending', 'awaiting_payment'])
-            ->get()->getRowArray();
+        $order = $this->lockOrder($orderId, ['pending', 'awaiting_payment']);
 
         if (! $order) {
             $this->db->transComplete();
@@ -1537,10 +1570,11 @@ class OrderModel extends Model
     }
 
     /**
-     * 환불이 필요한 주문 — 취소됐는데 PG 청구가 살아 있는 건.
+     * 환불이 필요한 주문 — 취소됐는데 받은 돈이 남아 있는 건.
      *
-     * 정상 취소 경로(cancelOrder·markRefunded)는 결제행도 함께 정리하므로,
-     * 이 조합은 확정 실패로 청구만 남은 경우에만 나온다.
+     * 결제 후 취소(cancelOrder·adminCancel)와 확정 실패로 청구만 남은 경우가
+     * 해당한다. 환불을 마치면 PgCancellationService 또는 completeRefundPending()
+     * 이 결제행을 정리해 목록에서 내린다.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -1562,6 +1596,40 @@ class OrderModel extends Model
         return $this->refundPendingBuilder()->where('o.id', $orderId)->get()->getRowArray();
     }
 
+    /**
+     * PG 콘솔·계좌이체로 직접 환불한 건을 "환불 필요" 목록에서 내린다.
+     *
+     * @return bool 처리할 환불 대상이 없었으면 false
+     */
+    public function completeRefundPending(int $orderId): bool
+    {
+        $this->db->transStart();
+
+        $order   = $this->lockOrder($orderId, ['cancelled']);
+        $payment = $order === null ? null : $this->findRefundPendingPayment($orderId);
+        if ($payment === null) {
+            $this->db->transRollback();
+            return false;
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $this->db->table('payments')
+            ->where('id', $payment['payment_id'])
+            ->where('status', 'paid')
+            ->update(['status' => 'cancelled', 'cancelled_at' => $now, 'updated_at' => $now]);
+
+        $this->writeStatusLog(
+            $orderId,
+            'cancelled',
+            'cancelled',
+            '환불 완료 확인 (수동): ' . number_format((int) $payment['amount']) . '원'
+        );
+
+        $this->db->transComplete();
+
+        return $this->db->transStatus();
+    }
+
     /** @return \CodeIgniter\Database\BaseBuilder<\CodeIgniter\Database\MySQLi\Connection> */
     private function refundPendingBuilder(): \CodeIgniter\Database\BaseBuilder
     {
@@ -1570,7 +1638,11 @@ class OrderModel extends Model
                       p.id AS payment_id, p.pg_provider, p.pg_tid, p.amount')
             ->join('payments p', 'p.order_id = o.id AND p.status = "paid"', 'inner')
             ->where('o.status', 'cancelled')
-            ->where('p.pg_tid IS NOT NULL', null, false);
+            // 무료 주문은 돌려줄 돈이 없다. 무통장입금은 pg_tid 가 없어도 환불 대상이다.
+            ->groupStart()
+                ->where('p.pg_tid IS NOT NULL', null, false)
+                ->orWhere('p.pg_provider', 'bank_transfer')
+            ->groupEnd();
     }
 
     private function writeStatusLog(int $orderId, string $from, string $to, ?string $note = null): void

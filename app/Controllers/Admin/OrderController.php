@@ -329,10 +329,15 @@ class OrderController extends BaseController
     /** POST /admin/orders/:id/cancel */
     public function cancel(int $id): \CodeIgniter\HTTP\RedirectResponse
     {
-        $ok = $this->orderModel->adminCancel($id);
+        if (! $this->orderModel->adminCancel($id)) {
+            return redirect()->to("/admin/orders/{$id}")->with('error', '취소할 수 없는 주문입니다.');
+        }
 
-        return redirect()->to("/admin/orders/{$id}")
-            ->with($ok ? 'success' : 'error', $ok ? '주문이 취소되었습니다.' : '취소할 수 없는 주문입니다.');
+        $message = $this->orderModel->findRefundPendingPayment($id) !== null
+            ? '주문이 취소되었습니다. 결제 금액은 아직 환불되지 않았습니다 — 아래 안내에서 환불을 진행해 주세요.'
+            : '주문이 취소되었습니다.';
+
+        return redirect()->to("/admin/orders/{$id}")->with('success', $message);
     }
 
     /** POST /admin/orders/:id/bank_confirm — 무통장 입금 확인 */
@@ -352,7 +357,7 @@ class OrderController extends BaseController
     }
 
     /**
-     * POST /admin/orders/:id/pg-cancel — 확정 실패로 남은 PG 청구를 취소한다.
+     * POST /admin/orders/:id/pg-cancel — 취소된 주문에 남은 PG 청구를 취소한다.
      *
      * 이 저장소의 환불은 원래 전부 수동(PG 콘솔)이라, 자동으로 돌리지 않고
      * 관리자가 이 버튼을 눌렀을 때만 실행한다.
@@ -366,9 +371,17 @@ class OrderController extends BaseController
                 ->with('error', '환불할 PG 결제가 없습니다. (이미 취소되었거나 대상이 아님)');
         }
 
+        // 무통장입금은 요청할 PG 거래가 없다. 그대로 보내면 돈을 돌려주지 않고도
+        // 성공으로 처리되므로 막는다.
+        if ($payment['pg_provider'] === 'bank_transfer') {
+            return redirect()->to("/admin/orders/{$id}")
+                ->with('error', '무통장입금은 계좌로 직접 환불한 뒤 "환불 완료 처리"를 눌러 주세요.');
+        }
+
         $result = new PgCancellationService()->cancelCharge(
             PGFactory::make($payment['pg_provider']),
             $id,
+            '주문 취소',
         );
 
         return redirect()->to("/admin/orders/{$id}")
@@ -378,6 +391,15 @@ class OrderController extends BaseController
                     ? 'PG 결제를 취소했습니다. ' . $result['message']
                     : 'PG 취소에 실패했습니다: ' . $result['message'] . ' — PG 콘솔에서 직접 취소해 주세요.'
             );
+    }
+
+    /** POST /admin/orders/:id/refund-complete — 직접 환불한 건을 "환불 필요" 목록에서 내린다. */
+    public function completeRefund(int $id): \CodeIgniter\HTTP\RedirectResponse
+    {
+        $ok = $this->orderModel->completeRefundPending($id);
+
+        return redirect()->to("/admin/orders/{$id}")
+            ->with($ok ? 'success' : 'error', $ok ? '환불 완료로 처리했습니다.' : '환불이 필요한 주문이 아닙니다. (이미 처리되었거나 대상이 아님)');
     }
 
     /** POST /admin/orders/:id/refund */
