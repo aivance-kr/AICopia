@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Filters\AccountStateFilter;
 use App\Filters\AuthFilter;
 use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\Test\CIUnitTestCase;
@@ -40,7 +41,7 @@ final class AuthFilterTest extends CIUnitTestCase
         parent::tearDown();
     }
 
-    private function insertUser(bool $withdrawn = false): int
+    private function insertUser(bool $withdrawn = false, string $role = 'member', bool $active = true): int
     {
         $uid = 'AF' . substr(uniqid(), -8);
         $db  = db_connect();
@@ -49,8 +50,8 @@ final class AuthFilterTest extends CIUnitTestCase
             'email'        => $uid . '@example.test',
             'password'     => password_hash('pw1234', PASSWORD_DEFAULT),
             'nickname'     => $uid,
-            'role'         => 'member',
-            'is_active'    => 1,
+            'role'         => $role,
+            'is_active'    => $active ? 1 : 0,
             'withdrawn_at' => $withdrawn ? date('Y-m-d H:i:s') : null,
             'created_at'   => date('Y-m-d H:i:s'),
             'updated_at'   => date('Y-m-d H:i:s'),
@@ -98,7 +99,7 @@ final class AuthFilterTest extends CIUnitTestCase
 
     public function testBeforeReturnsNullWhenAdminAccessedByAdmin(): void
     {
-        $userId = $this->insertUser();
+        $userId = $this->insertUser(role: 'admin');
         session()->set(['user_id' => $userId, 'user_role' => 'admin']);
 
         $request = service('request');
@@ -122,10 +123,7 @@ final class AuthFilterTest extends CIUnitTestCase
      * 관리자가 강제 탈퇴시킨 회원의 세션이 살아있으면 안 된다(최종 리뷰 결함 #4).
      * withdrawn_at 이 채워진 회원은 세션이 있어도 즉시 로그인 화면으로 튕겨야 한다.
      *
-     * CI4 의 Session::destroy() 는 ENVIRONMENT==='testing' 에서 no-op 이라(세션 관련
-     * 부작용을 테스트에서 재현하기 어렵게 만드는 프레임워크 제약) $_SESSION 이 비었는지는
-     * 직접 검증할 수 없다 — 대신 로그인 화면으로의 리다이렉트와 에러 플래시 메시지로
-     * "거부됐다"는 관찰 가능한 결과를 검증한다.
+     * 로그인 화면으로 보내면서 세션의 로그인 값도 지워야 한다.
      */
     public function testBeforeDestroysSessionAndRedirectsWhenUserIsWithdrawn(): void
     {
@@ -138,6 +136,64 @@ final class AuthFilterTest extends CIUnitTestCase
         $this->assertInstanceOf(RedirectResponse::class, $result);
         $this->assertStringContainsString('/auth/login', $result->getHeaderLine('Location'));
         $this->assertSame('탈퇴한 계정입니다.', session()->getFlashdata('error'));
+        $this->assertNull(session()->get('user_id'));
+        $this->assertNull(session()->get('user_role'));
+    }
+
+    /** 관리자 권한을 회수하면 이미 로그인한 세션에서도 바로 관리자 화면이 막혀야 한다. */
+    public function testDemotedAdminLosesAdminAccessImmediately(): void
+    {
+        $userId = $this->insertUser(role: 'member');
+        session()->set(['user_id' => $userId, 'user_role' => 'admin']);
+
+        $this->assertInstanceOf(RedirectResponse::class, $this->filter->before(service('request'), ['admin']));
+        $this->assertSame('member', session()->get('user_role'));
+        $this->assertSame($userId, session()->get('user_id'), '강등은 로그아웃이 아니다.');
+    }
+
+    /** 비활성화한 계정의 세션은 로그아웃된다. */
+    public function testDeactivatedAccountIsLoggedOut(): void
+    {
+        $userId = $this->insertUser(role: 'admin', active: false);
+        session()->set(['user_id' => $userId, 'user_role' => 'admin']);
+
+        $result = $this->filter->before(service('request'), ['admin']);
+
+        $this->assertInstanceOf(RedirectResponse::class, $result);
+        $this->assertStringContainsString('/auth/login', $result->getHeaderLine('Location'));
+        $this->assertNull(session()->get('user_id'));
+    }
+
+    /** 삭제된 계정의 세션도 남아 있으면 안 된다. */
+    public function testMissingAccountIsLoggedOut(): void
+    {
+        session()->set(['user_id' => 4294967295, 'user_role' => 'admin']);
+
+        $this->assertInstanceOf(RedirectResponse::class, $this->filter->before(service('request'), ['admin']));
+        $this->assertNull(session()->get('user_id'));
+    }
+
+    /**
+     * 게시판처럼 AuthFilter 가 없는 화면도 세션 역할로 권한을 판단하므로,
+     * 전역 필터가 역할을 맞춰야 한다.
+     */
+    public function testGlobalFilterSyncsRoleOnPublicRoutes(): void
+    {
+        $this->assertContains('accountstate', config('Filters')->globals['before']);
+
+        $userId = $this->insertUser(role: 'member');
+        session()->set(['user_id' => $userId, 'user_role' => 'admin']);
+
+        $this->assertNull(new AccountStateFilter()->before(service('request')));
+        $this->assertSame('member', session()->get('user_role'));
+    }
+
+    /** 비로그인 방문자는 전역 필터의 영향을 받지 않는다. */
+    public function testGlobalFilterIgnoresGuests(): void
+    {
+        session()->remove(['user_id', 'user_role']);
+
+        $this->assertNull(new AccountStateFilter()->before(service('request')));
     }
 
     public function testAfterAlwaysReturnsNull(): void
