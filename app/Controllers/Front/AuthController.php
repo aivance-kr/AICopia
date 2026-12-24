@@ -9,6 +9,7 @@ use App\Exceptions\WithdrawalBlockedException;
 use App\Libraries\AttemptLimiter;
 use App\Libraries\GradeService;
 use App\Libraries\Mailer;
+use App\Libraries\SessionAccountGuard;
 use App\Libraries\WithdrawalService;
 use App\Models\CartModel;
 use App\Models\ShippingAddressModel;
@@ -88,16 +89,16 @@ class AuthController extends BaseController
         $ip          = $this->request->getIPAddress();
         $accountKey  = $ip . '|' . mb_strtolower(trim((string) $email));
         $accountTry  = new AttemptLimiter('login', self::LOGIN_MAX_PER_ACCOUNT, self::LOGIN_WINDOW);
-        $ipTry       = $this->isPublicIp($ip) ? new AttemptLimiter('login_ip', self::LOGIN_MAX_PER_IP, self::LOGIN_WINDOW) : null;
+        $ipTry       = AttemptLimiter::isPublicIp($ip) ? new AttemptLimiter('login_ip', self::LOGIN_MAX_PER_IP, self::LOGIN_WINDOW) : null;
 
         if (! $accountTry->attempt($accountKey) || ($ipTry instanceof AttemptLimiter && ! $ipTry->attempt($ip))) {
             return redirect()->back()->withInput()
                 ->with('error', '로그인 시도가 너무 많습니다. 15분 후 다시 시도해주세요.');
         }
 
-        // 미인증 유저 선체크 — 비밀번호 검증 전에 분기해 정탐 방지
+        // 미인증 안내는 비밀번호까지 맞은 본인에게만 보여 준다 — 아니면 가입 여부가 드러난다.
         $unverified = $this->userModel->findUnverified($email);
-        if ($unverified) {
+        if ($unverified && password_verify($password, (string) $unverified['password'])) {
             return redirect()->back()->withInput()
                 ->with('unverified_email', $email)
                 ->with('error', '이메일 인증이 필요합니다. 메일함을 확인해주세요.');
@@ -114,14 +115,7 @@ class AuthController extends BaseController
         $accountTry->clear($accountKey);
         $ipTry?->release($ip);
 
-        session()->set([
-            'user_id'       => $user['id'],
-            'user_nickname' => $user['nickname'],
-            'user_role'     => $user['role'],
-            'user_grade'    => $user['grade'] ?? 'bronze',
-            // 초기 비밀번호 사용 계정은 변경 전까지 다른 화면으로 나가지 못한다 (이슈 #119)
-            'must_change_password' => (bool) ($user['must_change_password'] ?? false),
-        ]);
+        SessionAccountGuard::start($user, (bool) ($user['must_change_password'] ?? false));
 
         $this->userModel->updateLastLogin((int) $user['id']);
 
@@ -129,15 +123,6 @@ class AuthController extends BaseController
         new CartModel()->mergeAndClear((int) $user['id']);
 
         return redirect()->to(session()->getFlashdata('redirect_url') ?? '/');
-    }
-
-    /**
-     * 방문자마다 다른 공인 IP 인지. 프록시 설정(App::$proxyIPs)이 없는 서버는 모든
-     * 방문자가 프록시의 사설 IP 로 보여, IP 단독 제한을 걸면 전체 로그인이 막힌다.
-     */
-    private function isPublicIp(string $ip): bool
-    {
-        return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
     }
 
     public function logout(): \CodeIgniter\HTTP\RedirectResponse
@@ -380,11 +365,12 @@ class AuthController extends BaseController
                 return redirect()->back()->withInput()->with('error', '현재 비밀번호가 올바르지 않습니다.');
             }
 
+            $passwordHash = password_hash($this->request->getPost('new_password'), PASSWORD_DEFAULT);
             $this->userModel->update($userId, [
-                'password'             => password_hash($this->request->getPost('new_password'), PASSWORD_DEFAULT),
+                'password'             => $passwordHash,
                 'must_change_password' => 0,
             ]);
-            session()->remove('must_change_password');
+            SessionAccountGuard::passwordChanged($passwordHash);
 
             return redirect()->to('/auth/profile?tab=password')->with('success', '비밀번호가 변경되었습니다.');
         }
