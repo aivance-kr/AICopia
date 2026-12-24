@@ -88,6 +88,10 @@ echo esc(date('Y년 n월 j일', strtotime($uc['expires_at'])));
 ### 인증 & 라우팅
 
 - 인증 필터 별칭: `auth` → `App\Filters\AuthFilter`; 사용 예 `['filter' => 'auth:member']` / `['filter' => 'auth:admin']`.
+- 전역 필터 `accountstate`(`AccountStateFilter`)가 요청마다 세션의 역할·활성·탈퇴 상태를 DB와 맞춘다 — `pwchange`보다 먼저 실행한다.
+- 주문 상태를 바꾸는 `OrderModel` 메서드는 트랜잭션을 연 뒤 `lockOrder()`로 주문을 읽는다. 잠금 없이 읽으면 동시 요청이 포인트·재고를 중복 처리한다.
+- 결제된 주문을 취소해도 PG 자동 환불은 하지 않는다. 결제행을 `paid`로 남겨 관리자 "환불 필요" 목록에 올리고, PG 취소 요청 또는 "환불 완료 처리"로 내린다.
+- 비밀번호 시도 제한은 `App\Libraries\AttemptLimiter`를 쓴다. 리버스 프록시 뒤에서는 `App::$proxyIPs`를 설정해야 방문자별로 센다.
 - `StatsFilter`가 접속 로그를 기록합니다.
 - 모든 `/admin/*` 라우트는 `auth:admin` 필요.
 - 장바구니 조회/수정/삭제는 `auth:member` 필요. `cart/add`(POST)는 비회원도 가능(세션 장바구니).
