@@ -32,6 +32,15 @@ final readonly class AttemptLimiter
         $this->cache = $cache ?? service('cache');
     }
 
+    /**
+     * 방문자마다 다른 공인 IP 인지. 프록시 설정(App::$proxyIPs)이 없는 서버는 모든
+     * 방문자가 프록시의 사설 IP 로 보여, IP 단독 제한을 걸면 전체 로그인이 막힌다.
+     */
+    public static function isPublicIp(string $ip): bool
+    {
+        return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+    }
+
     /** 시도 1회를 소모한다. 이미 한도에 닿았으면 false. */
     public function attempt(string $subject, ?int $now = null): bool
     {

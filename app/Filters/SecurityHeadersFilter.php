@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filters;
 
 use CodeIgniter\Filters\FilterInterface;
+use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 
@@ -114,6 +115,11 @@ class SecurityHeadersFilter implements FilterInterface
         $response->setHeader('X-Content-Type-Options', 'nosniff');
         $response->setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
         $response->setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+
+        // 로컬 개발 도메인까지 HTTPS 로 고정되지 않도록 개발 환경은 뺀다. 하위 도메인은 관여하지 않는다.
+        if (ENVIRONMENT !== 'development' && $request instanceof IncomingRequest && $request->isSecure()) {
+            $response->setHeader('Strict-Transport-Security', 'max-age=2592000');
+        }
 
         return $response;
     }

@@ -6,6 +6,7 @@ namespace Tests\Unit;
 
 use App\Controllers\Front\AuthController;
 use App\Controllers\Front\BoardController;
+use App\Controllers\Front\ShopController;
 use App\Libraries\AttemptLimiter;
 use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\RedirectResponse;
@@ -179,5 +180,40 @@ final class PasswordAttemptLimitTest extends CIUnitTestCase
         // 수정·삭제 요청에 비밀번호를 직접 싣는 경로도 같은 한도를 쓴다.
         $this->board('4321')->delete($board['slug'], $this->postId);
         $this->assertSame(1, $db->table('posts')->where('id', $this->postId)->where('deleted_at IS NULL')->countAllResults());
+    }
+
+    // ── 재입고 알림 ───────────────────────────────────────────────────────────
+
+    /** 비회원이 한 이메일 앞으로 신청할 수 있는 수를 제한한다. */
+    public function testRestockAlertIsLimitedPerEmail(): void
+    {
+        $db  = db_connect();
+        $ids = [];
+        foreach (range(1, 11) as $i) {
+            $slug = "limit-{$i}-" . uniqid();
+            $db->table('products')->insert([
+                'name' => '품절', 'slug' => $slug, 'price' => 1000, 'stock' => 0, 'status' => 'sold_out',
+                'created_at' => date('Y-m-d H:i:s'), 'updated_at' => date('Y-m-d H:i:s'),
+            ]);
+            $ids[$slug] = (int) $db->insertID();
+        }
+
+        try {
+            $results = [];
+            foreach (array_keys($ids) as $slug) {
+                $controller = new ShopController();
+                $controller->initController(
+                    $this->request("shop/{$slug}/restock-alert", ['email' => $this->email]),
+                    service('response'),
+                    service('logger')
+                );
+                $results[] = json_decode((string) $controller->restockAlert($slug)->getBody(), true)['success'];
+            }
+
+            $this->assertSame([...array_fill(0, 10, true), false], $results);
+        } finally {
+            $db->table('restock_alerts')->whereIn('product_id', $ids)->delete();
+            $db->table('products')->whereIn('id', $ids)->delete();
+        }
     }
 }

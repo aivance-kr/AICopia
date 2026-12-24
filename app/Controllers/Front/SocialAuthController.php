@@ -9,6 +9,7 @@ use App\Exceptions\SocialEmailNotVerifiedException;
 use App\Exceptions\SocialLinkRefusedException;
 use App\Libraries\GradeService;
 use App\Libraries\OAuth\OAuthFactory;
+use App\Libraries\SessionAccountGuard;
 use App\Models\CartModel;
 use App\Models\UserModel;
 
@@ -161,12 +162,8 @@ class SocialAuthController extends BaseController
         }
 
         // 로그인 세션 등록
-        session()->set([
-            'user_id'       => $user['id'],
-            'user_nickname' => $user['nickname'],
-            'user_role'     => $user['role'],
-            'user_grade'    => $user['grade'] ?? 'bronze',
-        ]);
+        // 소셜 계정은 비밀번호를 바꿀 수 없으므로 초기 비밀번호 변경을 요구하지 않는다.
+        SessionAccountGuard::start($user);
 
         $this->userModel->updateLastLogin((int) $user['id']);
 

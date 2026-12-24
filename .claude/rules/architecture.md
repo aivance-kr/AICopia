@@ -92,6 +92,11 @@ echo esc(date('Y년 n월 j일', strtotime($uc['expires_at'])));
 - 주문 상태를 바꾸는 `OrderModel` 메서드는 트랜잭션을 연 뒤 `lockOrder()`로 주문을 읽는다. 잠금 없이 읽으면 동시 요청이 포인트·재고를 중복 처리한다.
 - 결제된 주문을 취소해도 PG 자동 환불은 하지 않는다. 결제행을 `paid`로 남겨 관리자 "환불 필요" 목록에 올리고, PG 취소 요청 또는 "환불 완료 처리"로 내린다.
 - 비밀번호 시도 제한은 `App\Libraries\AttemptLimiter`를 쓴다. 리버스 프록시 뒤에서는 `App::$proxyIPs`를 설정해야 방문자별로 센다.
+- 로그인 처리는 `SessionAccountGuard::start()`만 쓴다(세션 ID 재발급 + 비밀번호 표식). 본인이 비밀번호를 바꾸면 `passwordChanged()`를 호출한다 — 다른 기기의 세션은 끊긴다.
+- 관리자가 입력한 외부 URL을 서버가 가져올 때는 `RemoteImageFetcher`처럼 IP를 확인하고 그 IP로만 접속한다. `curl_init($url)`에 입력값을 바로 넘기지 않는다.
+- 공개하면 안 되는 파일은 `writable/private/`에 두고 권한이 걸린 라우트로 내보낸다(예: `SupplierLicenseStorage`). 이 폴더는 백업에 포함된다.
+- API 키·비밀번호를 settings에 새로 추가하면 `SettingCipher::SECRET_KEYS`에도 넣는다. `.env`의 `encryption.key`로 암호화되며, `settings` 테이블을 직접 읽지 말고 `SettingModel`을 거친다.
+- 엑셀 내보내기는 `StringValueBinder`를 지정해 사용자 입력이 수식이 되지 않게 한다.
 - `StatsFilter`가 접속 로그를 기록합니다.
 - 모든 `/admin/*` 라우트는 `auth:admin` 필요.
 - 장바구니 조회/수정/삭제는 `auth:member` 필요. `cart/add`(POST)는 비회원도 가능(세션 장바구니).

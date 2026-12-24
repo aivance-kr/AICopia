@@ -37,8 +37,9 @@ class SettingController extends BaseController
 
         if ($group === 'api') {
             return $this->render('admin/settings/api', [
-                'group'    => 'api',
-                'settings' => $this->settingModel->getAllAsMap(),
+                'group'      => 'api',
+                'settings'   => $this->settingModel->getAllAsMap(),
+                'canEncrypt' => \App\Libraries\SettingCipher::isAvailable(),
             ]);
         }
 

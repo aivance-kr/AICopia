@@ -42,7 +42,32 @@ final class InquirySpamGuard
      */
     public static function create(): self
     {
-        return new self((string) config('Encryption')->key, service('throttler'));
+        $key = (string) config('Encryption')->key;
+
+        return new self($key !== '' ? $key : self::generatedSecret(WRITEPATH . 'inquiry-token.key'), service('throttler'));
+    }
+
+    /** 암호화 키가 없는 서버용 비밀값. 비워 두면 누구나 토큰을 만들 수 있어 한 번 생성해 계속 쓴다. */
+    public static function generatedSecret(string $path): string
+    {
+        $file = fopen($path, 'c+b');
+        if ($file === false) {
+            throw new \RuntimeException('문의 토큰 비밀값을 저장할 수 없습니다.');
+        }
+
+        try {
+            flock($file, LOCK_EX);
+            $secret = (string) stream_get_contents($file);
+            if ($secret === '') {
+                $secret = bin2hex(random_bytes(32));
+                chmod($path, 0600);
+                fwrite($file, $secret);
+            }
+
+            return $secret;
+        } finally {
+            fclose($file);
+        }
     }
 
     /**
