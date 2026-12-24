@@ -271,6 +271,7 @@ $routes->group('admin', ['filter' => 'auth:admin'], function ($routes) {
     $routes->get('suppliers', 'Admin\SupplierController::index');
     $routes->get('suppliers/create', 'Admin\SupplierController::create');
     $routes->post('suppliers/create', 'Admin\SupplierController::store');
+    $routes->get('suppliers/(:num)/license', 'Admin\SupplierController::license/$1');
     $routes->get('suppliers/(:num)/edit', 'Admin\SupplierController::edit/$1');
     $routes->post('suppliers/(:num)/edit', 'Admin\SupplierController::update/$1');
     $routes->post('suppliers/(:num)/delete', 'Admin\SupplierController::delete/$1');

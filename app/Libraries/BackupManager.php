@@ -13,7 +13,7 @@ use Throwable;
 use ZipArchive;
 
 /**
- * DB와 public/uploads를 하나의 이식 가능한 ZIP 백업으로 관리한다.
+ * DB와 public/uploads·writable/private를 하나의 이식 가능한 ZIP 백업으로 관리한다.
  */
 final class BackupManager
 {
@@ -33,6 +33,7 @@ final class BackupManager
         private readonly array $databaseConfig,
         private readonly string $backupDirectory = WRITEPATH . 'backups',
         private readonly string $uploadsDirectory = FCPATH . 'uploads',
+        private readonly string $privateDirectory = WRITEPATH . 'private',
     ) {
     }
 
@@ -57,6 +58,7 @@ final class BackupManager
 
             $zip->addFile($sqlPath, self::DATABASE_FILE);
             $this->addDirectory($zip, $this->uploadsDirectory, 'uploads');
+            $this->addDirectory($zip, $this->privateDirectory, 'private');
             $manifest = ['format' => 'aicopia-backup', 'version' => 1, 'created_at' => date(DATE_ATOM)];
             $zip->addFromString(self::MANIFEST_FILE, json_encode($manifest, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
             $zip->close();
@@ -179,21 +181,30 @@ final class BackupManager
             if (! is_dir($stagedUploads)) {
                 mkdir($stagedUploads, 0755, true);
             }
-            $previousUploads = $this->uploadsDirectory . '.restore-' . bin2hex(random_bytes(4));
-            if (is_dir($this->uploadsDirectory) && ! rename($this->uploadsDirectory, $previousUploads)) {
-                throw new RuntimeException('기존 업로드 파일을 교체 준비할 수 없습니다.');
+            $this->replaceDirectory($stagedUploads, $this->uploadsDirectory);
+            // 비공개 파일이 없던 시절의 백업이면 지금 있는 파일을 그대로 둔다.
+            if (is_dir($temporary . '/private')) {
+                $this->replaceDirectory($temporary . '/private', $this->privateDirectory);
             }
-            if (! rename($stagedUploads, $this->uploadsDirectory)) {
-                if (is_dir($previousUploads)) {
-                    rename($previousUploads, $this->uploadsDirectory);
-                }
-
-                throw new RuntimeException('복원한 업로드 파일을 적용할 수 없습니다.');
-            }
-            $this->deleteDirectory($previousUploads);
         } finally {
             $this->deleteDirectory($temporary);
         }
+    }
+
+    private function replaceDirectory(string $staged, string $target): void
+    {
+        $previous = $target . '.restore-' . bin2hex(random_bytes(4));
+        if (is_dir($target) && ! rename($target, $previous)) {
+            throw new RuntimeException('기존 업로드 파일을 교체 준비할 수 없습니다.');
+        }
+        if (! rename($staged, $target)) {
+            if (is_dir($previous)) {
+                rename($previous, $target);
+            }
+
+            throw new RuntimeException('복원한 업로드 파일을 적용할 수 없습니다.');
+        }
+        $this->deleteDirectory($previous);
     }
 
     private function dumpDatabase(string $destination): void
@@ -271,7 +282,7 @@ final class BackupManager
                 $hasDatabase = true;
             } elseif ($name === self::MANIFEST_FILE) {
                 $hasManifest = true;
-            } elseif (! str_starts_with($name, 'uploads/')) {
+            } elseif (! str_starts_with($name, 'uploads/') && ! str_starts_with($name, 'private/')) {
                 $zip->close();
 
                 throw new RuntimeException('허용되지 않는 백업 파일 구성이 포함되어 있습니다.');

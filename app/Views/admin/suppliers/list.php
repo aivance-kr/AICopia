@@ -32,7 +32,7 @@
                     <td class="fw-semibold">
                         <?= esc($s['name']) ?>
                         <?php if (! empty($s['business_license_path'])): ?>
-                        <a href="<?= esc($s['business_license_path']) ?>" target="_blank"
+                        <a href="/admin/suppliers/<?= (int) $s['id'] ?>/license" target="_blank"
                            class="ms-1 text-muted small" title="사업자등록증">
                             <i class="bi bi-file-earmark-text"></i>
                         </a>
