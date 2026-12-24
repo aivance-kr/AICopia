@@ -409,9 +409,9 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script src="/tinymce/tinymce.min.js" referrerpolicy="origin"></script>
+<script src="/hugerte/hugerte.min.js" referrerpolicy="origin"></script>
 <script>
-tinymce.init({
+hugerte.init({
     selector: '#editor',
     language: 'ko_KR',
     height: 450,
@@ -715,7 +715,7 @@ document.getElementById('productForm').addEventListener('submit', function (e) {
 // AI 카테고리 추천
 document.getElementById('btnAiSuggest').addEventListener('click', async function () {
     const name = document.querySelector('input[name="name"]').value.trim();
-    const desc = tinymce.get('description') ? tinymce.get('description').getContent({format:'text'}) : (document.querySelector('textarea[name="description"]')?.value ?? '');
+    const desc = hugerte.get('description') ? hugerte.get('description').getContent({format:'text'}) : (document.querySelector('textarea[name="description"]')?.value ?? '');
     const msg  = document.getElementById('aiSuggestMsg');
 
     if (!name) {
@@ -779,7 +779,7 @@ const aiDescModalEl       = document.getElementById('aiDescModal');
 const aiDescModal         = new bootstrap.Modal(aiDescModalEl);
 
 document.getElementById('btnAiGenerateDesc').addEventListener('click', function () {
-    const editor = tinymce.get('editor');
+    const editor = hugerte.get('editor');
     aiDescOriginalContent = editor ? editor.getContent() : (document.getElementById('editor')?.value ?? '');
 
     document.getElementById('aiDescOriginal').innerHTML = aiDescOriginalContent || '<em class="text-muted">내용 없음</em>';
@@ -841,7 +841,7 @@ document.getElementById('btnRegenerateDesc').addEventListener('click', function 
 });
 
 document.getElementById('btnApplyAiDesc').addEventListener('click', function () {
-    const editor = tinymce.get('editor');
+    const editor = hugerte.get('editor');
     if (editor) {
         editor.setContent(aiDescLastGenerated);
     } else {
@@ -851,7 +851,7 @@ document.getElementById('btnApplyAiDesc').addEventListener('click', function () 
 });
 
 document.getElementById('btnUseOriginalDesc').addEventListener('click', function () {
-    const editor = tinymce.get('editor');
+    const editor = hugerte.get('editor');
     if (editor) {
         editor.setContent(aiDescOriginalContent);
     } else {
@@ -1072,7 +1072,7 @@ document.getElementById('btnVisionExtract').addEventListener('click', async func
             nameInput.dispatchEvent(new Event('input'));
         }
         if (data.description) {
-            const editor = tinymce.get('editor');
+            const editor = hugerte.get('editor');
             if (editor) {
                 editor.setContent(data.description);
             } else {

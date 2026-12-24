@@ -8,7 +8,7 @@ paths:
 **검증 게이트 정책: 검증은 로컬에서 끝낸다.** `feature/* → dev` PR에는 CI를 걸지 않고(로컬 pre-push 훅이 실질 게이트), CI는 `dev → main` 배포 PR에서만 돈다. 세부 근거·pre-push 훅 동작·CI 러너 구성은 → @.claude/rules/testing.md (0·5번 섹션)
 
 - **GitHub Actions**(`.github/workflows/ci.yml`)는 **`main` 대상 PR에서만** 실행(`on.pull_request.branches: [main]`) — `dev`로 가는 PR·어떤 브랜치로의 push에도 CI가 돌지 않는다:
-  - `quality` 잡(단일) — `composer cs` + `composer analyse` + `composer audit`(의존성 취약점 — 발견되면 실패) → `docker run`으로 MySQL 컨테이너 기동(실행별 전용 네트워크) → `tests` DB 마이그레이션 → worker DB 복제 → `composer test:coverage`(ParaTest 4-worker + 커버리지).
+  - `quality` 잡(단일) — `composer cs` + `composer analyse` + `composer audit`(의존성 취약점 — 발견되면 실패) + `npm audit`(에디터) → `docker run`으로 MySQL 컨테이너 기동(실행별 전용 네트워크) → `tests` DB 마이그레이션 → worker DB 복제 → `composer test:coverage`(ParaTest 4-worker + 커버리지).
   - 커버리지는 별도 잡으로 두지 않는다 — 잡을 쪼개면 checkout·`composer install`·MySQL 기동이 중복되고 같은 스위트를 두 번 돌리게 된다. `build/coverage.txt`는 잡 서머리에, `build/cobertura.xml`은 PR 고정 코멘트로 게시된다(둘 다 `continue-on-error` — 게시 실패가 게이트를 막지 않는다).
   - PHP는 `shivammathur/setup-php`를 쓰지 않는다 — 첫 스텝이 PHP 8.5 미만이면 PPA로 올리고, 확장·커버리지 드라이버(pcov/xdebug)가 없으면 설치한 뒤 검사해 어긋나면 즉시 실패시킨다.
   - worker DB 복제(`bin/clone-test-dbs.sh`)는 러너 호스트가 아니라 **MySQL 컨테이너 안의 클라이언트**로 돈다(`MYSQL_DOCKER_CONTAINER`). 러너의 `mysqldump`가 MariaDB 판이면 MySQL 전용 옵션을 몰라 옵션 파싱 단계에서 죽는다(`unknown variable 'set-gtid-purged=OFF'`, exit 7).

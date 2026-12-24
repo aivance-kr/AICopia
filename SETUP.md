@@ -139,17 +139,16 @@ chmod -R 755 public/uploads writable
 
 ---
 
-## 10. TinyMCE 에디터 설치
+## 10. 에디터 (HugeRTE)
 
-게시판·상품·페이지 편집기에 사용되는 TinyMCE를 로컬에 복사합니다 (API 키 불필요).
+게시판·상품·페이지 편집기에 쓰는 HugeRTE는 `public/hugerte/`에 포함되어 있어 따로 설치하지 않습니다.
+
+버전을 올릴 때만 Node.js가 필요합니다. `package.json`의 `hugerte` 버전을 수정한 뒤 실행하고 결과를 커밋합니다.
 
 ```bash
 npm install
-cp -r node_modules/tinymce public/tinymce
+bin/update-hugerte.sh
 ```
-
-> Node.js가 없으면 [nodejs.org](https://nodejs.org)에서 설치하세요.
-> `public/tinymce/`는 `.gitignore`에 포함되어 있으므로 환경마다 위 명령을 실행해야 합니다.
 
 ---
 

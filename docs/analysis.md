@@ -21,7 +21,7 @@
 |------|------|
 | 백엔드 프레임워크 | CodeIgniter 4 (PHP 8.5+) |
 | 프론트엔드 | Bootstrap 5 + Bootstrap Icons |
-| 에디터 | TinyMCE 6 (자체 호스팅, npm — API 키 불필요) |
+| 에디터 | HugeRTE (TinyMCE 6의 MIT 포크, `public/hugerte/`에 포함) |
 | 데이터베이스 | MySQL 8.0 / MariaDB 10.6+ |
 | 인증 | CI4 Session 기반 (role: admin / member) |
 | 캐시 | CI4 File Cache (설정, 메뉴, 배너, 팝업) |
@@ -159,7 +159,7 @@ AICopia/
 ├── public/
 │   ├── themes/default/
 │   ├── uploads/
-│   └── tinymce/                      # TinyMCE 자체 호스팅 (gitignore, npm으로 설치)
+│   └── hugerte/                      # HugeRTE 에디터 (bin/update-hugerte.sh 로 갱신)
 ├── docs/
 │   ├── analysis.md                   # 이 문서
 │   ├── roadmap.md
@@ -167,7 +167,7 @@ AICopia/
 │   └── create_dev_account.sql
 ├── themes/                           # 설치용 테마 ZIP (dark, spring, violet)
 ├── SETUP.md
-├── package.json                      # TinyMCE npm 의존성
+├── package.json                      # HugeRTE 버전 (갱신용)
 ├── phpstan.neon                      # PHPStan 레벨 6
 ├── phpstan-baseline.neon             # baseline 4건 (외부 라이브러리 한정)
 ├── .php-cs-fixer.dist.php
@@ -548,7 +548,6 @@ composer install
 # CI4 부트스트랩 파일 복원 (spark, public/index.php, Config 누락 파일)
 # .env 설정 (DB, AI 키, PG 키, OAuth 키, SMTP)
 php spark migrate       # 테이블 생성 + 기본 시드 (58개 마이그레이션)
-npm install && cp -r node_modules/tinymce public/tinymce
 php spark serve         # http://localhost:8080
 ```
 
