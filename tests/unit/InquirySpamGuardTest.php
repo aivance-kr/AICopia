@@ -155,4 +155,19 @@ final class InquirySpamGuardTest extends TestCase
         $this->assertStringNotContainsString('LfbDjrOpTvnsosnODLMkYm', $reason);
         $this->assertStringNotContainsString('bot@example.com', $reason);
     }
+
+    /** 암호화 키가 없는 서버도 예측할 수 없는 비밀값을 한 번 만들어 계속 쓴다. */
+    public function testGeneratedSecretIsRandomAndPersistent(): void
+    {
+        $paths = [sys_get_temp_dir() . '/iq-' . uniqid('', true), sys_get_temp_dir() . '/iq-' . uniqid('', true)];
+
+        try {
+            $secret = InquirySpamGuard::generatedSecret($paths[0]);
+            $this->assertSame(64, strlen($secret));
+            $this->assertSame($secret, InquirySpamGuard::generatedSecret($paths[0]));
+            $this->assertNotSame($secret, InquirySpamGuard::generatedSecret($paths[1]));
+        } finally {
+            array_map(unlink(...), $paths);
+        }
+    }
 }
