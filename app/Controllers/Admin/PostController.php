@@ -45,7 +45,7 @@ class PostController extends BaseController
     public function json(): \CodeIgniter\HTTP\ResponseInterface
     {
         $posts = $this->postModel
-            ->select('posts.id, posts.title, posts.is_notice, posts.is_secret, posts.views,
+            ->select('posts.id, posts.board_id, posts.title, posts.is_notice, posts.is_secret, posts.views,
                       posts.created_at, posts.author_name,
                       boards.name AS board_name, boards.slug AS board_slug,
                       users.nickname AS user_nickname')
@@ -56,6 +56,7 @@ class PostController extends BaseController
 
         $data = array_map(fn (array $p): array => [
             'id'         => (int) $p['id'],
+            'board_id'   => (int) $p['board_id'],
             'title'      => $p['title'],
             'is_notice'  => (int) $p['is_notice'],
             'is_secret'  => (int) $p['is_secret'],

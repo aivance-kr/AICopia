@@ -9,7 +9,7 @@
     <select id="boardFilter" class="form-select form-select-sm" style="width:160px">
         <option value="">전체 게시판</option>
         <?php foreach ($boards as $b): ?>
-        <option value="<?= esc($b['name']) ?>"><?= esc($b['name']) ?></option>
+        <option value="<?= (int) $b['id'] ?>" <?= (int) $b['id'] === $boardId ? 'selected' : '' ?>><?= esc($b['name']) ?></option>
         <?php endforeach; ?>
     </select>
     <div id="rowCount" class="ms-auto text-muted small"></div>
@@ -31,7 +31,8 @@
         return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
 
-    var boardFilterVal = '';
+    // 게시판 관리의 "게시글" 버튼으로 들어오면 해당 게시판이 선택된 채로 시작한다
+    var boardFilterVal = document.getElementById('boardFilter').value;
     var csrf = {
         name:  document.querySelector('meta[name="csrf-name"]').content,
         token: document.querySelector('meta[name="csrf-token"]').content,
@@ -79,7 +80,7 @@
         paginationPageSize: 20,
         paginationPageSizeSelector: [20, 50, 100],
         isExternalFilterPresent: function() { return boardFilterVal !== ''; },
-        doesExternalFilterPass: function(node) { return node.data.board_name === boardFilterVal; },
+        doesExternalFilterPass: function(node) { return String(node.data.board_id) === boardFilterVal; },
         onModelUpdated: function(e) {
             document.getElementById('rowCount').textContent = '총 ' + e.api.getDisplayedRowCount().toLocaleString() + '건';
         },

@@ -122,8 +122,6 @@
     </div>
 </div>
 
-<?= $this->endSection() ?>
-
 <!-- 중복 테마 확인 모달 -->
 <div class="modal fade" id="dupModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" style="max-width:400px">
@@ -145,6 +143,8 @@
         </div>
     </div>
 </div>
+
+<?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
 <script>
