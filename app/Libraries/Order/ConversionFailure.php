@@ -40,6 +40,9 @@ enum ConversionFailure: string
     /** PG 승인 금액이 시도의 payable_amount 와 다름 (컨트롤러의 2차 검증) */
     case AmountMismatch = 'amount_mismatch';
 
+    /** PG 가 승인한 주문번호가 이 시도의 주문번호와 다름 */
+    case OrderMismatch = 'order_mismatch';
+
     /**
      * 원인을 특정할 수 없는 확정 실패.
      *
@@ -60,7 +63,8 @@ enum ConversionFailure: string
             self::OutOfStock,
             self::CorruptSnapshot,
             self::OrderNumberConflict,
-            self::AmountMismatch => true,
+            self::AmountMismatch,
+            self::OrderMismatch => true,
 
             self::AlreadyFinalized,
             self::PaymentConflict,
@@ -80,6 +84,7 @@ enum ConversionFailure: string
             self::PaymentConflict     => '결제 기록 생성 실패 — pg_tid 충돌',
             self::CommitFailed        => '전환 트랜잭션 커밋 실패',
             self::AmountMismatch      => '결제 금액 불일치 — 주문 취소',
+            self::OrderMismatch       => '결제 주문번호 불일치 — 주문 취소',
             self::Unknown             => '원인 불명 — 결제 확정 실패',
         };
     }
@@ -107,6 +112,7 @@ enum ConversionFailure: string
         return match ($this) {
             self::OutOfStock          => '재고가 부족해 주문을 확정하지 못했습니다.',
             self::AmountMismatch      => '결제 금액이 주문 금액과 일치하지 않아 주문을 확정하지 못했습니다.',
+            self::OrderMismatch       => '결제 정보가 주문과 일치하지 않아 주문을 확정하지 못했습니다.',
             self::AlreadyFinalized    => '이미 종료된 결제 요청입니다. 주문내역에서 상태를 확인해 주세요.',
             self::CorruptSnapshot,
             self::OrderNumberConflict => '주문 정보를 확정하지 못했습니다.',
@@ -127,6 +133,7 @@ enum ConversionFailure: string
         return match ($this) {
             self::OutOfStock,
             self::AmountMismatch,
+            self::OrderMismatch,
             self::CorruptSnapshot,
             self::OrderNumberConflict => '사용하신 쿠폰·포인트는 복구되었습니다.',
 

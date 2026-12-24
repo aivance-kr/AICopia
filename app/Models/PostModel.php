@@ -83,7 +83,14 @@ class PostModel extends Model
         return ['posts' => $posts, 'total' => $total];
     }
 
-    /** @return array{posts: array<int, array<string, mixed>>, total: int} */
+    /**
+     * 게시글 검색.
+     *
+     * 비밀글은 제목으로만 찾는다 — 본문까지 검색하면 열람 권한이 없어도
+     * 검색 결과에 나오는지만 보고 본문 내용을 알아낼 수 있다.
+     *
+     * @return array{posts: array<int, array<string, mixed>>, total: int}
+     */
     public function search(int $boardId, string $keyword, string $type, int $page, int $perPage): array
     {
         $offset = ($page - 1) * $perPage;
@@ -94,11 +101,15 @@ class PostModel extends Model
         if ($type === 'title') {
             $builder->like('posts.title', $keyword);
         } elseif ($type === 'content') {
-            $builder->like('posts.content', $keyword);
+            $builder->like('posts.content', $keyword)
+                    ->where('posts.is_secret', 0);
         } else {
             $builder->groupStart()
                     ->like('posts.title', $keyword)
-                    ->orLike('posts.content', $keyword)
+                    ->orGroupStart()
+                        ->like('posts.content', $keyword)
+                        ->where('posts.is_secret', 0)
+                    ->groupEnd()
                     ->groupEnd();
         }
 

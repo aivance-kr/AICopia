@@ -35,6 +35,41 @@ class PointLogModel extends Model
         ]);
     }
 
+    /**
+     * 지급했던 포인트를 회수한다. 이미 써서 잔액이 모자라면 남은 만큼만 회수한다.
+     *
+     * point_balance 는 UNSIGNED 라 SQL 에서 잔액보다 큰 값을 빼면 0 이 되지 않고
+     * 오류가 난다. 회원 행을 잠그고 실제로 뺄 금액을 먼저 정한다.
+     * 로그에는 실제로 회수한 금액을 남겨야 잔액과 내역 합계가 맞는다.
+     *
+     * 호출부에서 연 트랜잭션 안에서 실행해야 한다.
+     *
+     * @return int 실제로 회수한 포인트
+     */
+    public function revoke(int $userId, int $amount, int $orderId, string $note): int
+    {
+        $user = $this->db->query('SELECT point_balance FROM users WHERE id = ? FOR UPDATE', [$userId])->getRowArray();
+        if ($user === null || $amount <= 0) {
+            return 0;
+        }
+
+        $revoked = min($amount, (int) $user['point_balance']);
+        if ($revoked > 0) {
+            $this->db->query(
+                'UPDATE users SET point_balance = point_balance - ? WHERE id = ?',
+                [$revoked, $userId]
+            );
+        }
+
+        if ($revoked < $amount) {
+            $note .= ' (잔액 부족으로 ' . number_format($amount - $revoked) . 'P 미회수)';
+        }
+
+        $this->record($userId, 'cancel', -$revoked, $orderId, $note);
+
+        return $revoked;
+    }
+
     /** @return array{items: array<int, array<string, mixed>>, total: int, totalPages: int, currentPage: int, perPage: int} */
     public function getByUser(int $userId, int $page = 1, int $perPage = 20): array
     {
