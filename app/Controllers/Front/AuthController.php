@@ -6,6 +6,7 @@ namespace App\Controllers\Front;
 
 use App\Controllers\BaseController;
 use App\Exceptions\WithdrawalBlockedException;
+use App\Libraries\AttemptLimiter;
 use App\Libraries\GradeService;
 use App\Libraries\Mailer;
 use App\Libraries\WithdrawalService;
@@ -15,6 +16,15 @@ use App\Models\UserModel;
 
 class AuthController extends BaseController
 {
+    /** 같은 IP 에서 한 계정에 시도할 수 있는 로그인 횟수 */
+    private const int LOGIN_MAX_PER_ACCOUNT = 10;
+
+    /** 같은 IP 에서 여러 계정에 시도할 수 있는 로그인 횟수 — 회사·학교 공용 IP 를 고려해 넉넉히 둔다 */
+    private const int LOGIN_MAX_PER_IP = 100;
+
+    /** 로그인 시도 횟수를 유지하는 시간(초) */
+    private const int LOGIN_WINDOW = 900;
+
     private readonly UserModel $userModel;
 
     public function __construct()
@@ -74,6 +84,17 @@ class AuthController extends BaseController
         $email = $this->request->getPost('email');
         $password = $this->request->getPost('password');
 
+        // 비밀번호 대입 방지 — 확인하기 전에 시도 1회를 먼저 소모한다.
+        $ip          = $this->request->getIPAddress();
+        $accountKey  = $ip . '|' . mb_strtolower(trim((string) $email));
+        $accountTry  = new AttemptLimiter('login', self::LOGIN_MAX_PER_ACCOUNT, self::LOGIN_WINDOW);
+        $ipTry       = $this->isPublicIp($ip) ? new AttemptLimiter('login_ip', self::LOGIN_MAX_PER_IP, self::LOGIN_WINDOW) : null;
+
+        if (! $accountTry->attempt($accountKey) || ($ipTry instanceof AttemptLimiter && ! $ipTry->attempt($ip))) {
+            return redirect()->back()->withInput()
+                ->with('error', '로그인 시도가 너무 많습니다. 15분 후 다시 시도해주세요.');
+        }
+
         // 미인증 유저 선체크 — 비밀번호 검증 전에 분기해 정탐 방지
         $unverified = $this->userModel->findUnverified($email);
         if ($unverified) {
@@ -87,6 +108,11 @@ class AuthController extends BaseController
         if (! $user || ! password_verify($password, (string) $user['password'])) {
             return redirect()->back()->withInput()->with('error', '이메일 또는 비밀번호가 올바르지 않습니다.');
         }
+
+        // 성공한 시도는 세지 않는다. IP 기준은 이번 1회만 돌려준다 — 전부 지우면
+        // 자기 계정으로 로그인하는 것만으로 IP 제한을 풀 수 있다.
+        $accountTry->clear($accountKey);
+        $ipTry?->release($ip);
 
         session()->set([
             'user_id'       => $user['id'],
@@ -103,6 +129,15 @@ class AuthController extends BaseController
         new CartModel()->mergeAndClear((int) $user['id']);
 
         return redirect()->to(session()->getFlashdata('redirect_url') ?? '/');
+    }
+
+    /**
+     * 방문자마다 다른 공인 IP 인지. 프록시 설정(App::$proxyIPs)이 없는 서버는 모든
+     * 방문자가 프록시의 사설 IP 로 보여, IP 단독 제한을 걸면 전체 로그인이 막힌다.
+     */
+    private function isPublicIp(string $ip): bool
+    {
+        return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
     }
 
     public function logout(): \CodeIgniter\HTTP\RedirectResponse

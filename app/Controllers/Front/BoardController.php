@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\Front;
 
 use App\Controllers\BaseController;
+use App\Libraries\AttemptLimiter;
 use App\Libraries\BoardHtmlSanitizer;
 use App\Libraries\FileUploader;
 use App\Models\BoardModel;
@@ -14,6 +15,12 @@ use App\Models\PostModel;
 
 class BoardController extends BaseController
 {
+    /** 같은 IP 에서 한 글에 시도할 수 있는 비회원 비밀번호 확인 횟수 */
+    private const int GUEST_PASSWORD_MAX = 10;
+
+    /** 비회원 비밀번호 시도 횟수를 유지하는 시간(초) */
+    private const int GUEST_PASSWORD_WINDOW = 900;
+
     /** 게시판 검색 타입 허용값 */
     private const array SEARCH_TYPES = ['title', 'content', 'all'];
 
@@ -233,8 +240,11 @@ class BoardController extends BaseController
             return redirect()->back()->with('error', '잘못된 요청입니다.');
         }
 
-        $inputPw = $this->request->getPost('author_password');
-        if (! $inputPw || ! password_verify($inputPw, (string) $post['author_password'])) {
+        $verified = $this->verifyGuestPassword($post);
+        if ($verified === null) {
+            return redirect()->back()->with('error', '비밀번호 확인 시도가 너무 많습니다. 15분 후 다시 시도해주세요.');
+        }
+        if (! $verified) {
             return redirect()->back()->with('error', '비밀번호가 틀렸습니다.');
         }
 
@@ -451,11 +461,39 @@ class BoardController extends BaseController
             if (session()->get('edit_auth_' . $post['id'])) {
                 return true;
             }
-            $inputPw = $this->request->getPost('author_password');
-            return $inputPw && password_verify($inputPw, (string) $post['author_password']);
+            return $this->verifyGuestPassword($post) === true;
         }
 
         return false;
+    }
+
+    /**
+     * 비회원 글 비밀번호 확인 — 같은 IP 에서 같은 글에 시도할 수 있는 횟수를 제한한다.
+     *
+     * @param array<string, mixed> $post
+     *
+     * @return bool|null 일치 여부. 시도 한도를 넘으면 확인하지 않고 null
+     */
+    private function verifyGuestPassword(array $post): ?bool
+    {
+        $inputPw = $this->request->getPost('author_password');
+        if (! is_string($inputPw) || $inputPw === '') {
+            return false;
+        }
+
+        $limiter = new AttemptLimiter('guest_post', self::GUEST_PASSWORD_MAX, self::GUEST_PASSWORD_WINDOW);
+        $subject = $this->request->getIPAddress() . '|' . $post['id'];
+        if (! $limiter->attempt($subject)) {
+            return null;
+        }
+
+        if (! password_verify($inputPw, (string) $post['author_password'])) {
+            return false;
+        }
+
+        $limiter->clear($subject);
+
+        return true;
     }
 
     /** @param array<string, mixed> $post */
