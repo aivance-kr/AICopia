@@ -15,7 +15,7 @@ use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
  * 엔티티 인코딩한 `javascript:`, 중첩 태그 재조합 등). 허용한 것만 남기고
  * 나머지를 전부 버리는 파서 기반 정화로 뒤집는다. (이슈 #117)
  *
- * 허용 범위는 게시판 에디터(TinyMCE — lists·link·image·table)가 실제로
+ * 허용 범위는 게시판 에디터(HugeRTE — lists·link·image·table)가 실제로
  * 만들어내는 서식에 맞췄다.
  */
 final class BoardHtmlSanitizer

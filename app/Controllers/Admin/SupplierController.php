@@ -5,11 +5,21 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Libraries\SupplierLicenseStorage;
 
 class SupplierController extends BaseController
 {
+    private readonly SupplierLicenseStorage $licenses;
+
+    public function __construct()
+    {
+        $this->licenses = new SupplierLicenseStorage();
+    }
+
     public function index(): string
     {
+        $this->licenses->moveLegacyFiles();
+
         $db        = \Config\Database::connect();
         $suppliers = $db->table('suppliers')->orderBy('name', 'ASC')->get()->getResultArray();
 
@@ -79,12 +89,7 @@ class SupplierController extends BaseController
         }
         if ($path !== null) {
             // 기존 파일 삭제
-            if (! empty($supplier['business_license_path'])) {
-                $old = FCPATH . ltrim((string) $supplier['business_license_path'], '/');
-                if (is_file($old)) {
-                    unlink($old);
-                }
-            }
+            $this->licenses->delete($supplier['business_license_path']);
             $data['business_license_path'] = $path;
         }
 
@@ -97,16 +102,35 @@ class SupplierController extends BaseController
     {
         $db       = \Config\Database::connect();
         $supplier = $db->table('suppliers')->where('id', $id)->get()->getRowArray();
-        if ($supplier && ! empty($supplier['business_license_path'])) {
-            $file = FCPATH . ltrim((string) $supplier['business_license_path'], '/');
-            if (is_file($file)) {
-                unlink($file);
-            }
+        if ($supplier) {
+            $this->licenses->delete($supplier['business_license_path']);
         }
         $db->table('products')->where('supplier_id', $id)->update(['supplier_id' => null]);
         $db->table('suppliers')->where('id', $id)->delete();
 
         return redirect()->to('/admin/suppliers')->with('success', '삭제되었습니다.');
+    }
+
+    /** GET /admin/suppliers/{id}/license — 사업자등록증 열람 */
+    public function license(int $id): \CodeIgniter\HTTP\ResponseInterface
+    {
+        $supplier = \Config\Database::connect()->table('suppliers')
+            ->select('business_license_path')->where('id', $id)->get()->getRowArray();
+        $path = $this->licenses->resolve($supplier['business_license_path'] ?? null);
+
+        if ($path === null) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+
+        $mime = mime_content_type($path) ?: 'application/octet-stream';
+        // 이미지만 바로 보여 주고 PDF 는 내려받게 한다(CSP 의 object-src 'none' 이 뷰어를 막을 수 있다).
+        $disposition = str_starts_with($mime, 'image/') ? 'inline' : 'attachment';
+
+        return $this->response
+            ->setContentType($mime, '')
+            ->setHeader('Content-Disposition', $disposition . '; filename="license-' . $id . '.' . pathinfo($path, PATHINFO_EXTENSION) . '"')
+            ->setHeader('Cache-Control', 'private, no-store')
+            ->setBody((string) file_get_contents($path));
     }
 
     // ── private ──────────────────────────────────────────────────────────────
@@ -159,14 +183,6 @@ class SupplierController extends BaseController
             return null;
         }
 
-        $dir  = FCPATH . 'uploads/suppliers/';
-        if (! is_dir($dir)) {
-            mkdir($dir, 0755, true);
-        }
-
-        $name = $file->getRandomName();
-        $file->move($dir, $name);
-
-        return '/uploads/suppliers/' . $name;
+        return $this->licenses->store($file);
     }
 }

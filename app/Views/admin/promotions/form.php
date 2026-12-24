@@ -202,9 +202,9 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script src="/tinymce/tinymce.min.js" referrerpolicy="origin"></script>
+<script src="/hugerte/hugerte.min.js" referrerpolicy="origin"></script>
 <script>
-tinymce.init({
+hugerte.init({
     selector: '#editor',
     language: 'ko_KR',
     height: 400,

@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 use App\Filters\SecurityHeadersFilter;
+use CodeIgniter\HTTP\IncomingRequest;
+use CodeIgniter\HTTP\Response;
+use CodeIgniter\HTTP\SiteURI;
+use CodeIgniter\HTTP\UserAgent;
 use CodeIgniter\Test\CIUnitTestCase;
 
 /**
@@ -186,5 +190,23 @@ final class SecurityHeadersFilterTest extends CIUnitTestCase
         }
 
         $this->fail(sprintf('CSP에 %s 디렉티브가 없습니다: %s', $name, $csp));
+    }
+
+    /** HTTPS 로 들어온 요청에만 HSTS 를 붙인다. */
+    public function testHstsIsSentOnlyOverHttps(): void
+    {
+        $config  = config('App');
+        $request = new IncomingRequest($config, new SiteURI($config, ''), null, new UserAgent());
+
+        $this->assertFalse($this->filter->after($request, new Response($config))->hasHeader('Strict-Transport-Security'));
+
+        service('superglobals')->setServer('HTTPS', 'on');
+
+        try {
+            $header = $this->filter->after($request, new Response($config))->getHeaderLine('Strict-Transport-Security');
+        } finally {
+            service('superglobals')->unsetServer('HTTPS');
+        }
+        $this->assertSame('max-age=2592000', $header);
     }
 }

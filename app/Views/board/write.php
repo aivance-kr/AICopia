@@ -115,9 +115,9 @@
 
 <?= $this->endSection() ?>
 <?= $this->section('scripts') ?>
-<script src="/tinymce/tinymce.min.js" referrerpolicy="origin"></script>
+<script src="/hugerte/hugerte.min.js" referrerpolicy="origin"></script>
 <script>
-tinymce.init({
+hugerte.init({
     selector: '#content-editor',
     language: 'ko_KR',
     height: 400,
@@ -137,7 +137,7 @@ tinymce.init({
 });
 
 document.querySelector('form').addEventListener('submit', function () {
-    tinymce.triggerSave();
+    hugerte.triggerSave();
 });
 
 // 파일 선택 시 클라이언트 사전 검증

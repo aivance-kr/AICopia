@@ -14,7 +14,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
  * 기존 구현은 정규식 블랙리스트라 아래 페이로드가 전부 무손실 통과했다.
  * 허용목록 파서로 교체해 "허용한 것만 남기고 나머지는 제거"로 뒤집는다.
  *
- * TinyMCE(lists link image table code)가 만들어내는 서식은 보존해야 한다.
+ * HugeRTE(lists link image table code)가 만들어내는 서식은 보존해야 한다.
  */
 final class BoardContentSanitizerTest extends CIUnitTestCase
 {
@@ -75,7 +75,7 @@ final class BoardContentSanitizerTest extends CIUnitTestCase
         $this->assertStringContainsString('본문', $out);
     }
 
-    // ── 보존: TinyMCE 서식은 살아 있어야 한다 ────────────────────────────────
+    // ── 보존: HugeRTE 서식은 살아 있어야 한다 ────────────────────────────────
 
     public function testBasicFormattingIsPreserved(): void
     {
@@ -126,7 +126,7 @@ final class BoardContentSanitizerTest extends CIUnitTestCase
 
     public function testUploadedImageWithRelativePathIsPreserved(): void
     {
-        // TinyMCE 이미지 업로드가 돌려주는 경로 (board/image-upload)
+        // HugeRTE 이미지 업로드가 돌려주는 경로 (board/image-upload)
         $out = BoardHtmlSanitizer::sanitize('<img src="/uploads/board/images/2026/08/abc123.jpg" alt="사진">');
 
         $this->assertStringContainsString('/uploads/board/images/2026/08/abc123.jpg', $out);

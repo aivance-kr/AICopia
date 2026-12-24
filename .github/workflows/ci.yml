@@ -111,7 +111,11 @@ jobs:
         run: composer analyse
 
       - name: 의존성 취약점 점검 (composer audit)
-        run: composer audit --no-dev || true
+        run: composer audit --no-dev --abandoned=report
+
+      # public/hugerte/ 에 커밋된 에디터와 같은 버전을 검사한다(일치 여부는 HugeRteAssetsTest 가 확인).
+      - name: 에디터 취약점 점검 (npm audit)
+        run: npm audit --package-lock-only
 
       # MySQL을 docker run으로 직접 기동한다. 러너가 도커 컨테이너라 호스트에 게시한 포트
       # (127.0.0.1)에는 닿지 못한다("Connection refused"). 실행별 전용 네트워크에 러너와

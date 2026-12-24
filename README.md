@@ -54,7 +54,7 @@
 | 기능 | 설명 |
 |------|------|
 | 다중 게시판 | 슬러그별 독립 게시판, 권한 (비회원·회원·관리자) 설정 |
-| 위지윅 에디터 | TinyMCE 6 기반 글쓰기·수정, 이미지 붙여넣기·업로드 |
+| 위지윅 에디터 | HugeRTE 기반 글쓰기·수정, 이미지 붙여넣기·업로드 |
 | 파일 첨부 | 이미지 + 일반 파일 복수 첨부, 확장자 화이트리스트, 최대 10MB |
 | 비회원 게시 | 이름 + 비밀번호 입력으로 작성·수정·삭제 |
 | 댓글 | 회원·비회원 댓글, 소프트 삭제 |
@@ -89,7 +89,7 @@
 | 게시판 관리 | 게시판 생성·수정, 권한·첨부 허용 설정 |
 | 전체 게시물 | AG Grid 목록, 게시판 필터·키워드 검색, 강제 삭제 |
 | 배너 / 팝업 | 배너·팝업 CRUD, 노출 기간·위치 설정 |
-| 페이지 관리 | TinyMCE 에디터 기반 동적 페이지 CRUD, SEO 메타 설정 |
+| 페이지 관리 | HugeRTE 에디터 기반 동적 페이지 CRUD, SEO 메타 설정 |
 | 메뉴 관리 | GNB 메뉴 추가·수정·삭제, 2단계 드롭다운 |
 | 미디어 라이브러리 | 드래그 업로드, 이미지 경로 복사 |
 | 문의 수신함 | 문의 목록·상세, 이메일 바로 답장 |
@@ -144,7 +144,7 @@
 | 백엔드 | CodeIgniter 4 (PHP 8.5+) |
 | 프론트 | Bootstrap 5 · Bootstrap Icons |
 | 관리자 그리드 | AG Grid (CDN, Community Edition) |
-| 에디터 | TinyMCE 6 (자체 호스팅, API 키 불필요 — `.env`에 키를 넣으면 클라우드 버전으로 전환) |
+| 에디터 | HugeRTE (TinyMCE 6의 MIT 포크, `public/hugerte/`에 포함) |
 | DB | MySQL / MariaDB |
 | 인증 | CI4 Session 기반 (+ OAuth2 소셜 로그인) |
 | 캐시 | CI4 File Cache (설정·메뉴·배너·팝업) |
@@ -164,7 +164,6 @@ app/
 │   ├── Services.php        # ThemeView를 기본 렌더러로 등록
 │   ├── OAuth.php           # 소셜 로그인 설정
 │   ├── PG.php              # PG사 키 설정 (.env 참조)
-│   ├── Editor.php          # TinyMCE 자체 호스팅 설정
 │   └── Tasks.php           # settings 테이블 기반 배치 잡 스케줄 (php spark tasks:run)
 ├── Controllers/
 │   ├── BaseController.php  # 설정·메뉴·세션·카트수량 전역 주입
@@ -389,9 +388,6 @@ database.default.password = your_db_password
 # ⚠️ database.default.DBDriver 줄은 추가하지 않는다 — 이 줄이 있으면 Registrar가 등록한
 #    타임존 인식 드라이버(App\Database\MySQLiTimezone)가 무시되어 DB↔앱 KST 변환이 깨진다.
 
-# TinyMCE는 기본적으로 자체 호스팅(API 키 불필요) — 클라우드 버전을 쓰려면만 설정
-# editor.tinymce_api_key = your-tinymce-api-key
-
 # PG 키 (사용할 PG사만 설정)
 pg.toss.client_key    = ...
 pg.toss.secret_key    = ...
@@ -583,7 +579,7 @@ ZIP 업로드 또는 직접 폴더 배치 방식 모두 지원합니다.
 | **소셜 로그인 프로필 확장** | 카카오·네이버 로그인에서 휴대폰번호·성별·생년월일 매핑, 앱 키 미설정·비활성 제공자 가드 추가 |
 | **상품 리뷰 별점** | 리뷰에 평점(rating) 추가, AggregateRating/Review 구조화 데이터 연동 |
 | **SEO/GEO 강화** | robots·sitemap·구조화 데이터(FAQPage·Article), 카테고리 랜딩 FAQ 블록 |
-| **TinyMCE 자체 호스팅** | 클라우드 API 키 없이 동작하도록 전환 |
+| **에디터 자체 호스팅** | 클라우드 API 키 없이 동작 (TinyMCE 6 → HugeRTE로 교체) |
 | **상품 이미지 배경 제거** | Clipdrop API로 상품 이미지 배경 자동 제거 |
 
 ### 2026-06-28 — AI 효율화 로드맵 적용

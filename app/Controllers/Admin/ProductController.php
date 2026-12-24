@@ -6,10 +6,12 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Exceptions\AiKeyMissingException;
+use App\Exceptions\RemoteImageException;
 use App\Libraries\AiCategoryAdvisor;
 use App\Libraries\Mailer;
 use App\Libraries\MediaUploader;
 use App\Libraries\NaverImageSearchProvider;
+use App\Libraries\RemoteImageFetcher;
 use App\Models\CategoryModel;
 use App\Models\MediaModel;
 use App\Models\ProductAddonModel;
@@ -580,38 +582,13 @@ class ProductController extends BaseController
     {
         $url = trim((string) $this->request->getPost('url'));
 
-        if ($url === '' || ! preg_match('#^https?://#i', $url)) {
-            return $this->response->setJSON(['error' => '유효하지 않은 URL입니다.'])->setStatusCode(422);
+        try {
+            $image = new RemoteImageFetcher()->fetch($url);
+        } catch (RemoteImageException $e) {
+            return $this->response->setJSON(['error' => $e->getMessage()])->setStatusCode(422);
         }
 
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => 10,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_MAXREDIRS      => 3,
-        ]);
-        $raw      = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $mimeType = curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
-
-        if ($raw === false || $httpCode !== 200) {
-            return $this->response->setJSON(['error' => '이미지 다운로드에 실패했습니다.'])->setStatusCode(500);
-        }
-
-        $mimeType = strtolower(explode(';', $mimeType)[0]);
-        $extMap   = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', 'image/webp' => 'webp'];
-        $ext      = $extMap[$mimeType] ?? null;
-
-        if (! $ext) {
-            // URL 확장자로 fallback
-            $ext = strtolower(pathinfo(parse_url($url, PHP_URL_PATH), PATHINFO_EXTENSION));
-            $ext = in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp']) ? ($ext === 'jpeg' ? 'jpg' : $ext) : null;
-        }
-
-        if (! $ext) {
-            return $this->response->setJSON(['error' => '지원하지 않는 이미지 형식입니다.'])->setStatusCode(422);
-        }
+        ['body' => $raw, 'mime' => $mimeType, 'ext' => $ext] = $image;
 
         $subDir     = date('Y/m');
         $uploadPath = FCPATH . "uploads/media/{$subDir}";
@@ -632,7 +609,7 @@ class ProductController extends BaseController
             'stored_name'   => $storedName,
             'file_path'     => $relativePath,
             'file_size'     => strlen($raw),
-            'mime_type'     => $mimeType ?: "image/{$ext}",
+            'mime_type'     => $mimeType,
             'alt'           => '',
         ]);
 

@@ -1,5 +1,5 @@
 {
   "devDependencies": {
-    "tinymce": "^6.8.6"
+    "hugerte": "1.0.15"
   }
 }

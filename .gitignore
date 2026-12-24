@@ -77,7 +77,7 @@ Thumbs.db
 .phpunit.result.cache
 tmp/
 
-# TinyMCE 자체 호스팅 (npm install tinymce 후 복사)
+# 예전 에디터(TinyMCE) 사본 — 지금은 추적되는 public/hugerte/ 를 쓴다
 public/tinymce/
 node_modules/
 

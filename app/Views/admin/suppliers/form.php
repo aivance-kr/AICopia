@@ -37,7 +37,7 @@
                         <label class="form-label">사업자등록증</label>
                         <?php if (! empty($supplier['business_license_path'])): ?>
                         <div class="mb-2">
-                            <a href="<?= esc($supplier['business_license_path']) ?>" target="_blank" class="small text-primary">
+                            <a href="/admin/suppliers/<?= (int) $supplier['id'] ?>/license" target="_blank" class="small text-primary">
                                 <i class="bi bi-file-earmark me-1"></i>현재 파일 보기
                             </a>
                         </div>
