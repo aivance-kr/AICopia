@@ -179,7 +179,7 @@
 
 <?= $this->endSection() ?>
 <?= $this->section('scripts') ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 (function () {
     const radios  = document.querySelectorAll('.homepage-option-input');
     const section = document.getElementById('welcomeSectionFields');

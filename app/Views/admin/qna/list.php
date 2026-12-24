@@ -68,9 +68,9 @@
                     <span class="badge bg-warning text-dark">미답변</span>
                     <?php endif; ?>
                 </td>
-                <td onclick="event.stopPropagation()">
+                <td>
                     <form method="post" action="/admin/qna/<?= $qna['id'] ?>/delete"
-                          class="d-inline" onsubmit="return confirm('삭제하시겠습니까?')">
+                          class="d-inline" data-confirm-native="삭제하시겠습니까?">
                         <?= csrf_field() ?>
                         <button class="btn btn-sm btn-outline-danger">삭제</button>
                     </form>
@@ -135,7 +135,7 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 document.querySelectorAll('.btn-ai-answer').forEach(function (btn) {
     btn.addEventListener('click', async function () {
         const qnaId   = this.dataset.qnaId;

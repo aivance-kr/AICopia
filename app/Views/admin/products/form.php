@@ -24,7 +24,7 @@
                         <label class="form-label">상품명 <span class="text-danger">*</span></label>
                         <input type="text" name="name" class="form-control"
                                value="<?= esc(old('name', $product['name'] ?? '')) ?>" required
-                               oninput="autoSlug(this.value)">
+                               data-action-input="autoSlug">
                     </div>
                     <div class="mb-3">
                         <label class="form-label">슬러그 <span class="text-danger">*</span></label>
@@ -149,7 +149,7 @@
                     <div class="mb-3">
                         <label class="form-label">배송비 유형</label>
                         <select name="shipping_type" class="form-select" id="shippingType"
-                                onchange="toggleShippingFields()">
+                                data-action-change="toggleShippingFields">
                             <?php foreach ($shippings as $val => $label): ?>
                             <option value="<?= $val ?>"
                                     <?= old('shipping_type', $product['shipping_type'] ?? 'free') === $val ? 'selected' : '' ?>>
@@ -202,7 +202,7 @@
                     <!-- 옵션 그룹 목록 -->
                     <div id="optionGroupList" class="mb-3"></div>
 
-                    <button type="button" class="btn btn-sm btn-outline-secondary mb-3" onclick="addOptionGroup()">
+                    <button type="button" class="btn btn-sm btn-outline-secondary mb-3" data-action="addOptionGroup">
                         <i class="bi bi-plus-circle me-1"></i>옵션 그룹 추가
                     </button>
 
@@ -210,7 +210,7 @@
                     <div id="skuSection" style="display:none">
                         <div class="d-flex align-items-center justify-content-between mb-2">
                             <span class="fw-semibold small">SKU (옵션 조합별 재고·가격)</span>
-                            <button type="button" class="btn btn-sm btn-primary" onclick="generateSkus()">
+                            <button type="button" class="btn btn-sm btn-primary" data-action="generateSkus">
                                 <i class="bi bi-arrow-repeat me-1"></i>조합 자동 생성
                             </button>
                         </div>
@@ -241,7 +241,7 @@
                     <input type="hidden" name="addons_json" id="addonsJson">
                     <div class="input-group mb-3">
                         <input type="text" class="form-control" id="addonSearchInput" placeholder="상품명으로 검색">
-                        <button class="btn btn-outline-secondary" type="button" onclick="searchAddons()">검색</button>
+                        <button class="btn btn-outline-secondary" type="button" data-action="searchAddons">검색</button>
                     </div>
                     <div id="addonSearchResult" class="list-group mb-3 d-none"></div>
                     <div id="addonList"></div>
@@ -253,7 +253,7 @@
                 <a href="/admin/products" class="btn btn-outline-secondary">취소</a>
                 <?php if ($product): ?>
                 <form method="post" action="/admin/products/<?= $product['id'] ?>/copy" class="d-inline"
-                      onsubmit="return confirm('이 상품을 복사하시겠습니까?')">
+                      data-confirm-native="이 상품을 복사하시겠습니까?">
                     <?= csrf_field() ?>
                     <button type="submit" class="btn btn-outline-info">
                         <i class="bi bi-copy"></i> 상품 복사
@@ -283,7 +283,7 @@
                             <button type="button"
                                     class="btn btn-danger btn-sm position-absolute"
                                     style="top:4px;right:4px;padding:2px 6px"
-                                    onclick="deleteImage(<?= $img['id'] ?>, <?= $img['media_id'] ?>)">
+                                    data-action="deleteImage" data-args="[<?= (int) $img['id'] ?>, <?= (int) $img['media_id'] ?>]">
                                 <i class="bi bi-x"></i>
                             </button>
                             <button type="button"
@@ -410,7 +410,7 @@
 
 <?= $this->section('scripts') ?>
 <script src="/hugerte/hugerte.min.js" referrerpolicy="origin"></script>
-<script>
+<script <?= csp_script_nonce() ?>>
 hugerte.init({
     selector: '#editor',
     language: 'ko_KR',
@@ -556,15 +556,15 @@ function renderOptionGroups() {
             <div class="d-flex align-items-center gap-2 mb-2">
                 <input type="text" class="form-control form-control-sm" placeholder="그룹명 (예: 색상)"
                        style="max-width:180px" value="${esc(g.name)}"
-                       oninput="optionGroups[${gi}].name = this.value">
-                <button type="button" class="btn btn-sm btn-outline-danger ms-auto" onclick="removeOptionGroup(${gi})">
+                       data-action-input="setOptionGroupName" data-args="[${gi}]">
+                <button type="button" class="btn btn-sm btn-outline-danger ms-auto" data-action="removeOptionGroup" data-args="[${gi}]">
                     <i class="bi bi-trash"></i>
                 </button>
             </div>
             <div class="d-flex flex-wrap gap-2 align-items-center" id="valueList_${gi}">
                 ${g.values.map(function (v, vi) { return renderValueChip(gi, vi, v); }).join('')}
                 <button type="button" class="btn btn-sm btn-outline-secondary"
-                        onclick="addOptionValue(${gi})">+ 값 추가</button>
+                        data-action="addOptionValue" data-args="[${gi}]">+ 값 추가</button>
             </div>
         </div>`;
     }).join('');
@@ -574,9 +574,9 @@ function renderValueChip(gi, vi, v) {
     return `<div class="input-group input-group-sm" style="width:auto">
         <input type="text" class="form-control form-control-sm" placeholder="값 (예: 빨강)"
                style="width:100px" value="${esc(v.value)}"
-               oninput="optionGroups[${gi}].values[${vi}].value = this.value">
+               data-action-input="setOptionValue" data-args="[${gi}, ${vi}]">
         <button class="btn btn-outline-danger" type="button"
-                onclick="removeOptionValue(${gi}, ${vi})"><i class="bi bi-x"></i></button>
+                data-action="removeOptionValue" data-args="[${gi}, ${vi}]"><i class="bi bi-x"></i></button>
     </div>`;
 }
 
@@ -619,13 +619,13 @@ function renderSkuSection() {
         return `<tr>
             <td class="small">${esc(label)}</td>
             <td><input type="number" class="form-control form-control-sm" value="${sku.price_diff || 0}"
-                       oninput="skuList[${si}].price_diff = parseInt(this.value)||0"></td>
+                       data-action-input="setSkuPriceDiff" data-args="[${si}]"></td>
             <td><input type="number" class="form-control form-control-sm" value="${sku.stock || 0}" min="0"
-                       oninput="skuList[${si}].stock = parseInt(this.value)||0"></td>
+                       data-action-input="setSkuStock" data-args="[${si}]"></td>
             <td><input type="text" class="form-control form-control-sm" value="${esc(sku.sku_code||'')}"
-                       oninput="skuList[${si}].sku_code = this.value"></td>
+                       data-action-input="setSkuCode" data-args="[${si}]"></td>
             <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger"
-                onclick="skuList.splice(${si},1); renderSkuSection()"><i class="bi bi-x"></i></button></td>
+                data-action="removeSku" data-args="[${si}]"><i class="bi bi-x"></i></button></td>
         </tr>`;
     }).join('');
 }
@@ -944,7 +944,7 @@ async function execNaverSearch(append) {
                      data-title="${item.title.replace(/"/g,'&quot;')}"
                      data-image="${item.image.replace(/"/g,'&quot;')}">
                     <img src="${item.thumbnail}" class="card-img-top" style="height:140px;object-fit:cover"
-                         referrerpolicy="no-referrer" onerror="this.src='/favicon.ico'">
+                         referrerpolicy="no-referrer" data-fallback-src="/favicon.ico">
                     <div class="card-body p-2">
                         <div class="small fw-semibold lh-sm mb-1" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">
                             ${item.title}
@@ -1020,14 +1020,14 @@ document.getElementById('naverSearchResults').addEventListener('click', async fu
                     <span class="badge bg-success position-absolute" style="top:4px;left:4px">네이버</span>
                     <button type="button" class="btn btn-danger btn-sm position-absolute"
                             style="top:4px;right:4px;padding:2px 6px"
-                            onclick="this.closest('.col-6').remove()">
+                            data-action="removeImportedImage">
                         <i class="bi bi-x"></i>
                     </button>
                     <input type="hidden" name="imported_media_ids[]" value="${data.media_id}" form="productForm">
                 </div>
                 <div class="form-text text-center small mt-1 text-success">이미지 저장 완료</div>`;
             } else {
-                col.innerHTML = `<div class="alert alert-warning p-2 small mb-0">이미지 가져오기 실패<br><button type="button" class="btn btn-sm btn-link p-0" onclick="this.closest('.col-6').remove()">닫기</button></div>`;
+                col.innerHTML = `<div class="alert alert-warning p-2 small mb-0">이미지 가져오기 실패<br><button type="button" class="btn btn-sm btn-link p-0" data-action="removeImportedImage">닫기</button></div>`;
             }
         } catch (e) {
             col.remove();
@@ -1089,7 +1089,7 @@ document.getElementById('btnVisionExtract').addEventListener('click', async func
     }
 });
 </script>
-<script>
+<script <?= csp_script_nonce() ?>>
 let addonItems = <?= json_encode($addonProducts ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 const addonProductId = <?= (int) ($product['id'] ?? 0) ?>;
 
@@ -1181,5 +1181,24 @@ function moveAddon(i, dir) {
 }
 
 renderAddons();
+
+registerActions({
+    toggleShippingFields: toggleShippingFields,
+    addOptionGroup: addOptionGroup,
+    generateSkus: generateSkus,
+    searchAddons: searchAddons,
+    deleteImage: deleteImage,
+    removeOptionGroup: removeOptionGroup,
+    addOptionValue: addOptionValue,
+    removeOptionValue: removeOptionValue,
+    autoSlug: function (el) { autoSlug(el.value); },
+    setOptionGroupName: function (gi, el) { optionGroups[gi].name = el.value; },
+    setOptionValue: function (gi, vi, el) { optionGroups[gi].values[vi].value = el.value; },
+    setSkuPriceDiff: function (si, el) { skuList[si].price_diff = parseInt(el.value) || 0; },
+    setSkuStock: function (si, el) { skuList[si].stock = parseInt(el.value) || 0; },
+    setSkuCode: function (si, el) { skuList[si].sku_code = el.value; },
+    removeSku: function (si) { skuList.splice(si, 1); renderSkuSection(); },
+    removeImportedImage: function (el) { el.closest('.col-6').remove(); },
+});
 </script>
 <?= $this->endSection() ?>

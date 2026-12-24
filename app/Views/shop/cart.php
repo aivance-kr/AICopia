@@ -230,7 +230,7 @@ $hasPurchasableItem = (bool) array_filter($items, static fn (array $item): bool 
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 (function () {
     // 자동 저장 AJAX 용 CSRF (regenerate=false 라 한 토큰을 반복 사용 가능)
     const CART_CSRF = { name: '<?= csrf_token() ?>', hash: '<?= csrf_hash() ?>' };

@@ -23,7 +23,7 @@
                 <td class="text-end">
                     <a href="/<?= esc($p['slug']) ?>" target="_blank" class="btn btn-sm btn-outline-dark">미리보기</a>
                     <a href="/admin/pages/<?= $p['id'] ?>/edit" class="btn btn-sm btn-outline-secondary">수정</a>
-                    <form method="post" action="/admin/pages/<?= $p['id'] ?>/delete" class="d-inline" onsubmit="return confirm('삭제?')">
+                    <form method="post" action="/admin/pages/<?= $p['id'] ?>/delete" class="d-inline" data-confirm-native="삭제?">
                         <?= csrf_field() ?>
                         <button class="btn btn-sm btn-outline-danger">삭제</button>
                     </form>

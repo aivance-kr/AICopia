@@ -62,7 +62,7 @@ $allImages = $primaryImage ? array_merge([$primaryImage], $extraImages) : [];
                         style="width:64px;height:64px;overflow:hidden;background:none"
                         data-bs-target="#productCarousel"
                         data-bs-slide-to="<?= $i ?>"
-                        onclick="setActiveThumb(this)">
+                        data-action="setActiveThumb">
                     <img src="<?= esc($img['media_url']) ?>"
                          alt=""
                          style="width:100%;height:100%;object-fit:cover">
@@ -150,7 +150,7 @@ $allImages = $primaryImage ? array_merge([$primaryImage], $extraImages) : [];
                     <span class="text-muted small" style="min-width:70px"><?= esc($optGroup['name']) ?> <span class="text-danger" title="필수 선택">*</span></span>
                     <select class="form-select form-select-sm option-select" aria-required="true"
                             data-option-id="<?= (int) $optGroup['id'] ?>"
-                            onchange="onOptionChange()">
+                            data-action-change="onOptionChange">
                         <option value="">선택하세요</option>
                         <?php foreach ($optGroup['values'] as $val): ?>
                         <option value="<?= (int) $val['id'] ?>"><?= esc($val['value']) ?></option>
@@ -636,12 +636,13 @@ $allImages = $primaryImage ? array_merge([$primaryImage], $extraImages) : [];
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
+<script src="/js/actions.js"></script>
 <style>
 .thumb-btn { cursor: pointer; transition: border-color .15s; }
 .thumb-btn:hover { border-color: #343a40 !important; }
 .product-desc img { max-width: 100%; height: auto; }
 </style>
-<script>
+<script <?= csp_script_nonce() ?>>
 // SKU 데이터 (서버에서 주입)
 const skuData = <?= json_encode(array_map(function ($s) {
     return [
@@ -1245,5 +1246,10 @@ document.querySelectorAll('.btn-qna-delete').forEach(function (btn) {
             });
     });
 })();
+
+registerActions({
+    setActiveThumb: setActiveThumb,
+    onOptionChange: onOptionChange,
+});
 </script>
 <?= $this->endSection() ?>

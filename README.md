@@ -391,6 +391,10 @@ database.default.password = your_db_password
 # PG 키 (사용할 PG사만 설정)
 pg.toss.client_key    = ...
 pg.toss.secret_key    = ...
+
+# 인라인 스크립트 nonce 정책 강제 (기본 false = 위반을 브라우저 콘솔에만 표시)
+# 쓰는 PG사로 실결제를 확인하고 콘솔에 CSP 위반이 없을 때 true 로 바꾼다.
+CSP_ENFORCE_NONCE = false
 ```
 
 ### 3. 마이그레이션 실행

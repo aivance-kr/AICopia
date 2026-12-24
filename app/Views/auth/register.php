@@ -56,7 +56,7 @@
                             <input type="text" id="zipcode" name="zipcode" class="form-control"
                                    placeholder="우편번호 (선택)" value="<?= old('zipcode') ?>" readonly>
                             <button type="button" class="btn btn-outline-secondary btn-sm text-nowrap"
-                                    onclick="openKakaoPost()">주소 검색</button>
+                                    data-action="openKakaoPost">주소 검색</button>
                         </div>
                         <input type="text" id="address1" name="address1" class="form-control mb-2"
                                placeholder="기본 주소" value="<?= old('address1') ?>" readonly>
@@ -78,12 +78,17 @@
 
 <?= $this->endSection() ?>
 <?= $this->section('scripts') ?>
-<script>
+<script src="/js/actions.js"></script>
+<script <?= csp_script_nonce() ?>>
 function openKakaoPost() {
     openPostcode(function (data) {
         document.getElementById('zipcode').value  = data.zonecode;
         document.getElementById('address1').value = data.roadAddress || data.jibunAddress;
     });
 }
+
+registerActions({
+    openKakaoPost: openKakaoPost,
+});
 </script>
 <?= $this->endSection() ?>

@@ -40,7 +40,7 @@
                     <form method="post" action="/admin/users/<?= $member['id'] ?>/verify" class="d-inline">
                         <?= csrf_field() ?>
                         <button type="submit" class="btn btn-sm btn-success"
-                                onclick="return confirm('이메일 인증을 수동으로 완료 처리하시겠습니까?')">
+                                data-confirm-native="이메일 인증을 수동으로 완료 처리하시겠습니까?">
                             수동 인증 처리
                         </button>
                     </form>
@@ -150,7 +150,7 @@
 </div>
 
 <?= $this->section('scripts') ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 (function () {
     var memberId  = <?= (int) $member['id'] ?>;
     var loadedTab = null;

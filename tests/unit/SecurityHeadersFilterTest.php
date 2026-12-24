@@ -14,12 +14,43 @@ use CodeIgniter\Test\CIUnitTestCase;
  */
 final class SecurityHeadersFilterTest extends CIUnitTestCase
 {
+    private const string NONCE_ENV = 'CSP_ENFORCE_NONCE';
+
     private SecurityHeadersFilter $filter;
+
+    private string|false $originalNonceEnv;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->filter = new SecurityHeadersFilter();
+
+        // 개발자 .env 의 값에 결과가 좌우되지 않게 비우고 시작한다.
+        $this->originalNonceEnv = getenv(self::NONCE_ENV);
+        $this->setNonceEnv(false);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->setNonceEnv($this->originalNonceEnv);
+        parent::tearDown();
+    }
+
+    private function setNonceEnv(string|false $value): void
+    {
+        $superglobals = service('superglobals');
+
+        if ($value === false) {
+            putenv(self::NONCE_ENV);
+            unset($_ENV[self::NONCE_ENV]);
+            $superglobals->unsetServer(self::NONCE_ENV);
+
+            return;
+        }
+
+        putenv(self::NONCE_ENV . '=' . $value);
+        $_ENV[self::NONCE_ENV] = $value;
+        $superglobals->setServer(self::NONCE_ENV, $value);
     }
 
     public function testCspAllowsNaverImageSearchThumbnailCdn(): void
@@ -208,5 +239,74 @@ final class SecurityHeadersFilterTest extends CIUnitTestCase
             service('superglobals')->unsetServer('HTTPS');
         }
         $this->assertSame('max-age=2592000', $header);
+    }
+
+    /** 기본값: 기존 정책을 강제하고, nonce 정책은 Report-Only로만 내보낸다. */
+    public function testNoncePolicyIsReportOnlyByDefault(): void
+    {
+        $response = $this->filter->after(service('request'), new Response(config(App::class)));
+        $enforced = $response->getHeaderLine('Content-Security-Policy');
+        $report   = $response->getHeaderLine('Content-Security-Policy-Report-Only');
+        $nonce    = service('csp')->getScriptNonce();
+
+        // 둘을 함께 넣으면 브라우저가 'unsafe-inline'을 무시해 곧바로 강제된다.
+        $this->assertStringNotContainsString("'nonce-", $enforced);
+        $this->assertStringContainsString("'nonce-{$nonce}'", $report);
+        $this->assertDoesNotMatchRegularExpression("/script-src [^;]*'unsafe-inline'/", $report);
+        $this->assertSame('nonce="' . $nonce . '"', csp_script_nonce());
+    }
+
+    public function testNoncePolicyIsEnforcedWhenEnabled(): void
+    {
+        $this->setNonceEnv('true');
+        $response = $this->filter->after(service('request'), new Response(config(App::class)));
+
+        $this->assertFalse($response->hasHeader('Content-Security-Policy-Report-Only'));
+        $this->assertStringContainsString("'nonce-", $response->getHeaderLine('Content-Security-Policy'));
+        $this->assertDoesNotMatchRegularExpression(
+            "/script-src [^;]*'unsafe-inline'/",
+            $response->getHeaderLine('Content-Security-Policy'),
+        );
+    }
+
+    public function testAnalyticsHostsAreAllowed(): void
+    {
+        $this->assertContains('www.googletagmanager.com', $this->directive('script-src'));
+        $this->assertContains('www.google-analytics.com', $this->directive('connect-src'));
+        $this->assertContains('analytics.google.com', $this->directive('connect-src'));
+        $this->assertContains('www.google-analytics.com', $this->directive('img-src'));
+        $this->assertContains('www.googletagmanager.com', $this->directive('frame-src'));
+    }
+
+    /**
+     * 뷰의 인라인 스크립트에는 nonce가 있어야 하고 on* 속성·javascript: 주소는 쓰지 않는다.
+     * 하나라도 섞이면 nonce 정책을 강제하는 순간 그 화면의 기능이 멈춘다.
+     */
+    public function testViewsContainNoInlineCodeBlockedByNoncePolicy(): void
+    {
+        $violations = [];
+        $files      = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(APPPATH . 'Views', \FilesystemIterator::SKIP_DOTS));
+
+        foreach ($files as $file) {
+            // 프레임워크 개발용 예외 화면 — 운영에서는 쓰이지 않는다.
+            if ($file->getExtension() !== 'php' || $file->getFilename() === 'error_exception.php') {
+                continue;
+            }
+
+            foreach ((array) file($file->getPathname()) as $index => $line) {
+                $line = (string) $line;
+                if (preg_match('#^\s*(//|\*)#', $line) === 1) {
+                    continue;
+                }
+
+                $inlineScript = preg_match('/<script(?![^>]*(\bsrc=|csp_script_nonce|application\/ld\+json))/', $line) === 1;
+                $handler      = preg_match('/[\s"\']on[a-z]+\s*=\s*\\\\?["\']/', $line) === 1;
+                if ($inlineScript || $handler || str_contains($line, 'javascript:')) {
+                    $violations[] = $file->getPathname() . ':' . ($index + 1);
+                }
+            }
+        }
+
+        $this->assertSame([], $violations);
     }
 }

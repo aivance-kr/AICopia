@@ -146,7 +146,7 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 (function () {
     document.querySelectorAll('.carriers-editor').forEach(function (editor) {
         var key      = editor.dataset.key;

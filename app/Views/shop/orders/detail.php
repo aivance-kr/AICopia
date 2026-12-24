@@ -359,7 +359,7 @@ $showReceipt = $receipt !== null && $receipt->paidAt !== null;
                         <i class="bi bi-box-arrow-up-right me-1"></i>카드사 매출전표
                     </a>
                     <?php endif; ?>
-                    <button type="button" class="btn btn-outline-secondary" onclick="window.print()">
+                    <button type="button" class="btn btn-outline-secondary" data-action="print">
                         <i class="bi bi-printer me-1"></i>인쇄
                     </button>
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">닫기</button>
@@ -562,7 +562,8 @@ $showReceipt = $receipt !== null && $receipt->paidAt !== null;
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script>
+<script src="/js/actions.js"></script>
+<script <?= csp_script_nonce() ?>>
 (function () {
     function makeCopyHandler(btnId, dataKey) {
         document.getElementById(btnId)?.addEventListener('click', function () {

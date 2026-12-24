@@ -190,7 +190,7 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 const checkAll  = document.getElementById('checkAll');
 const chkList   = document.querySelectorAll('.chk-product');
 const countEl   = document.getElementById('selectedCount');

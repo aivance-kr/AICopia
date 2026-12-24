@@ -18,10 +18,41 @@ class SecurityHeadersFilter implements FilterInterface
 
     public function after(RequestInterface $request, ResponseInterface $response, mixed $arguments = null): ResponseInterface
     {
+        // nonce 정책은 인라인 <script>를 csp_script_nonce()가 붙은 것만 허용하고 on* 속성은 모두 막는다.
+        // PG SDK가 인라인 코드를 주입하는지는 실결제로만 확인되므로, 기본은 Report-Only로 병행해
+        // 위반을 브라우저 콘솔에만 남긴다. 확인이 끝나면 .env의 CSP_ENFORCE_NONCE=true로 강제한다.
+        // 주의: 강제 헤더에 nonce와 'unsafe-inline'을 함께 넣으면 브라우저가 'unsafe-inline'을 무시한다.
+        $noncePolicy = $this->buildPolicy("'nonce-" . service('csp')->getScriptNonce() . "'");
+
+        if (filter_var(env('CSP_ENFORCE_NONCE', false), FILTER_VALIDATE_BOOLEAN)) {
+            $response->setHeader('Content-Security-Policy', $noncePolicy);
+        } else {
+            $response->setHeader('Content-Security-Policy', $this->buildPolicy("'unsafe-inline'"));
+            $response->setHeader('Content-Security-Policy-Report-Only', $noncePolicy);
+        }
+
+        $response->setHeader('X-Frame-Options', 'DENY');
+        $response->setHeader('X-Content-Type-Options', 'nosniff');
+        $response->setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+        $response->setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+
+        // 로컬 개발 도메인까지 HTTPS 로 고정되지 않도록 개발 환경은 뺀다. 하위 도메인은 관여하지 않는다.
+        if (ENVIRONMENT !== 'development' && $request instanceof IncomingRequest && $request->isSecure()) {
+            $response->setHeader('Strict-Transport-Security', 'max-age=2592000');
+        }
+
+        return $response;
+    }
+
+    /**
+     * @param string $inlineScript script-src에서 인라인 스크립트를 허용하는 방식
+     */
+    private function buildPolicy(string $inlineScript): string
+    {
         // PG 결제 호스트는 와일드카드 없이 실제로 필요한 것만 개별 명시한다.
         // 각 PG 어댑터의 REST API 호출(api.tosspayments.com 등)은 PHP curl(서버사이드)이라
         // CSP 영향을 받지 않는다 — 아래 목록은 "브라우저가 직접 요청하는 것"만 담는다.
-        $csp = implode('; ', [
+        return implode('; ', [
             "default-src 'self'",
 
             // t1.kakaocdn.net — 카카오 우편번호(주소검색) 서비스 로더
@@ -36,7 +67,12 @@ class SecurityHeadersFilter implements FilterInterface
             // mode(개발/운영)에 상관없이 항상 이 도메인이다.
             // test-nsp.pay.naver.com — mode:"development"(샌드박스)일 때 SDK가 내부적으로
             // 추가 로드하는 리소스가 이 도메인을 쓴다(운영 전환 시에도 계속 필요할 수 있어 남겨둔다).
-            "script-src 'self' cdn.jsdelivr.net t1.kakaocdn.net js.tosspayments.com stdpay.inicis.com stgstdpay.inicis.com stdux.inicis.com pay.nicepay.co.kr nsp.pay.naver.com test-nsp.pay.naver.com 'unsafe-inline'",
+            //
+            // www.googletagmanager.com — 관리자 설정의 GA4(gtag.js)·GTM(gtm.js) 로더.
+            //   수집 요청은 아래 connect-src·img-src의 google-analytics.com 계열로 나간다.
+            //   Google 가이드는 와일드카드를 권하지만 여기서는 실제 수집 호스트만 적는다.
+            //   GTM으로 다른 업체 태그(광고 픽셀 등)를 추가하면 그 호스트도 넣어야 한다.
+            "script-src 'self' cdn.jsdelivr.net t1.kakaocdn.net js.tosspayments.com stdpay.inicis.com stgstdpay.inicis.com stdux.inicis.com pay.nicepay.co.kr nsp.pay.naver.com test-nsp.pay.naver.com www.googletagmanager.com {$inlineScript}",
 
             // stdpay·stgstdpay.inicis.com — INIStdPay가 <link>로 주입하는 결제창 스타일
             //   (INIopenDomain + stdcss/INIStdPay.css — 주소가 SDK 도메인을 따라간다)
@@ -48,7 +84,7 @@ class SecurityHeadersFilter implements FilterInterface
 
             // stdux.inicis.com — 이니시스 결제창 UI 이미지(닫기 버튼 등)
             // search.pstatic.net — 상품등록 "네이버 이미지 검색" 결과 미리보기(썸네일 프록시)
-            "img-src 'self' data: blob: search.pstatic.net stdux.inicis.com",
+            "img-src 'self' data: blob: search.pstatic.net stdux.inicis.com www.google-analytics.com region1.google-analytics.com www.googletagmanager.com",
 
             "font-src 'self' cdn.jsdelivr.net data:",
 
@@ -63,7 +99,7 @@ class SecurityHeadersFilter implements FilterInterface
             // CSP 위반 메시지가 계속 쌓여 실제 결제 오류를 가린다(기능 영향은 없다).
             // test-nsp.pay.naver.com — 네이버페이 결제창 CSS의 소스맵(naverpay_sdk.css.map)도
             // 동일하게 개발자도구를 열면 fetch된다(기능 영향 없음, 위와 같은 이유로 함께 허용).
-            "connect-src 'self' cdn.jsdelivr.net apigw.tosspayments.com apigw-sandbox.tosspayments.com log.tosspayments.com event.tosspayments.com test-nsp.pay.naver.com",
+            "connect-src 'self' cdn.jsdelivr.net apigw.tosspayments.com apigw-sandbox.tosspayments.com log.tosspayments.com event.tosspayments.com test-nsp.pay.naver.com www.google-analytics.com region1.google-analytics.com analytics.google.com region1.analytics.google.com www.googletagmanager.com",
 
             // payment-gateway(-sandbox).tosspayments.com — 토스 결제창은 팝업이 아니라
             // iframe으로 열린다. frame-src를 지정하지 않으면 default-src 'self'로 폴백돼 차단된다.
@@ -92,7 +128,9 @@ class SecurityHeadersFilter implements FilterInterface
             // 공식 가이드가 문서화한 결제 서비스 도메인(PC/모바일, 운영/개발). 실측으로 확인된
             // nsp 계열과 달리 이번 흐름에서 직접 관측되진 않았지만, 다른 진입 경로(모바일 등)에서
             // 쓰일 수 있어 예방적으로 남겨둔다.
-            "frame-src 'self' payment-gateway.tosspayments.com payment-gateway-sandbox.tosspayments.com stdpay.inicis.com stgstdpay.inicis.com pay.nicepay.co.kr sandbox-pay.nicepay.co.kr postcode.map.kakao.com nsp.pay.naver.com test-nsp.pay.naver.com pay.naver.com m.pay.naver.com test-pay.naver.com test-m.pay.naver.com",
+            //
+            // www.googletagmanager.com — GTM의 <noscript> iframe(ns.html).
+            "frame-src 'self' payment-gateway.tosspayments.com payment-gateway-sandbox.tosspayments.com stdpay.inicis.com stgstdpay.inicis.com pay.nicepay.co.kr sandbox-pay.nicepay.co.kr postcode.map.kakao.com nsp.pay.naver.com test-nsp.pay.naver.com pay.naver.com m.pay.naver.com test-pay.naver.com test-m.pay.naver.com www.googletagmanager.com",
 
             // 이니시스·나이스페이는 결제창을 팝업이 아니라 페이지 위 레이어(iframe)로
             // 띄우고, 그 iframe 안에서 returnUrl·closeUrl(order/fail, payment/callback)을
@@ -109,18 +147,5 @@ class SecurityHeadersFilter implements FilterInterface
             // (카카오페이·페이코는 location.href 최상위 이동이라 CSP 대상이 아니다.)
             "form-action 'self' stdpay.inicis.com stgstdpay.inicis.com pay.nicepay.co.kr sandbox-pay.nicepay.co.kr",
         ]);
-
-        $response->setHeader('Content-Security-Policy', $csp);
-        $response->setHeader('X-Frame-Options', 'DENY');
-        $response->setHeader('X-Content-Type-Options', 'nosniff');
-        $response->setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-        $response->setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
-
-        // 로컬 개발 도메인까지 HTTPS 로 고정되지 않도록 개발 환경은 뺀다. 하위 도메인은 관여하지 않는다.
-        if (ENVIRONMENT !== 'development' && $request instanceof IncomingRequest && $request->isSecure()) {
-            $response->setHeader('Strict-Transport-Security', 'max-age=2592000');
-        }
-
-        return $response;
     }
 }

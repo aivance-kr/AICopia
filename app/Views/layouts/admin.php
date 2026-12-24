@@ -6,6 +6,7 @@
     <meta name="csrf-name"  content="<?= csrf_token() ?>">
     <meta name="csrf-token" content="<?= csrf_hash() ?>"><?php // session CSRF — 액션 후 page reload 시 갱신 ?>
     <title><?= esc($pageTitle ?? '관리자') ?> | <?= esc($settings['site_name'] ?? 'Admin') ?></title>
+    <script src="/js/actions.js"></script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     <style>
@@ -173,7 +174,7 @@
         <a href="/auth/logout" class="nav-link text-danger"><i class="bi bi-box-arrow-right me-2"></i>로그아웃</a>
     </nav>
 
-    <script>
+    <script <?= csp_script_nonce() ?>>
     (function () {
         var STORE_KEY = 'adminNavOpen';
         var sections  = ['sec-content', 'sec-shop', 'sec-ops', 'sec-settings'];
@@ -278,7 +279,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <?= $this->renderSection('scripts') ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 (function () {
     function setBadge(id, count) {
         var el = document.getElementById(id);

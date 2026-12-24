@@ -81,7 +81,7 @@
 </div>
 <?php endif; ?>
 
-<script>
+<script <?= csp_script_nonce() ?>>
 (function () {
     var csrf = { name: '<?= csrf_token() ?>', hash: '<?= csrf_hash() ?>' };
 

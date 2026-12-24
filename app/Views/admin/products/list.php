@@ -59,14 +59,14 @@
                 <option value="<?= esc($val) ?>"><?= esc($label) ?></option>
                 <?php endforeach; ?>
             </select>
-            <button class="btn btn-sm btn-outline-primary" onclick="submitBulk('status')">변경</button>
+            <button class="btn btn-sm btn-outline-primary" data-action="submitBulk" data-args='["status"]'>변경</button>
         </div>
         <div class="vr"></div>
         <div class="d-flex align-items-center gap-1">
             <span class="small text-muted">재고:</span>
             <input id="bulkStockInput" type="number" min="0" class="form-control form-control-sm"
                    style="width:80px" placeholder="0">
-            <button class="btn btn-sm btn-outline-primary" onclick="submitBulk('stock')">설정</button>
+            <button class="btn btn-sm btn-outline-primary" data-action="submitBulk" data-args='["stock"]'>설정</button>
         </div>
         <div class="vr"></div>
         <div class="d-flex align-items-center gap-1">
@@ -78,13 +78,13 @@
             </select>
             <input id="discountValueInput" type="number" min="0" class="form-control form-control-sm"
                    style="width:70px" placeholder="0">
-            <button class="btn btn-sm btn-outline-warning" onclick="submitBulk('price_discount')">적용</button>
+            <button class="btn btn-sm btn-outline-warning" data-action="submitBulk" data-args='["price_discount"]'>적용</button>
         </div>
         <div class="vr"></div>
-        <button class="btn btn-sm btn-outline-danger" onclick="submitBulk('delete')">
+        <button class="btn btn-sm btn-outline-danger" data-action="submitBulk" data-args='["delete"]'>
             <i class="bi bi-trash me-1"></i>삭제
         </button>
-        <button class="btn btn-sm btn-link text-muted ms-auto p-0" onclick="clearSelection()">선택 해제</button>
+        <button class="btn btn-sm btn-link text-muted ms-auto p-0" data-action="clearSelection">선택 해제</button>
     </div>
 </div>
 
@@ -99,7 +99,7 @@
 <?= $this->endSection() ?>
 <?= $this->section('scripts') ?>
 <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@31.3.4/dist/ag-grid-community.noStyle.min.js"></script>
-<script>
+<script <?= csp_script_nonce() ?>>
 (function () {
     var STATUSES    = { <?php foreach ($statuses as $v => $l): ?>'<?= $v ?>': '<?= esc($l) ?>', <?php endforeach; ?> };
     var STATUS_BADGE = { on_sale: 'success', sold_out: 'warning', hidden: 'secondary' };
@@ -200,14 +200,14 @@
                   return '<button class="btn btn-sm ' + (on ? 'btn-danger' : 'btn-outline-secondary') + '"'
                        + ' data-in-new="' + (p.data.in_new_band ? '1' : '0') + '"'
                        + ' data-in-discount="' + (p.data.in_discount_band ? '1' : '0') + '"'
-                       + ' onclick="toggleFeatured(' + p.data.id + ', this)" title="PICK 상품 토글 — 홈페이지 PICK 상품 섹션 노출 여부">'
+                       + ' data-action="toggleFeatured" data-args="[' + p.data.id + ']" title="PICK 상품 토글 — 홈페이지 PICK 상품 섹션 노출 여부">'
                        + (on ? '<i class=\'bi bi-star-fill\'></i>' : '<i class=\'bi bi-star\'></i>') + '</button>';
               }},
             { headerName: '', width: 155, sortable: false, filter: false, resizable: false,
               cellStyle: { display: 'flex', alignItems: 'center', gap: '4px' },
               cellRenderer: function(p) {
                   return '<a href="/admin/products/' + p.data.id + '/edit" class="btn btn-sm btn-outline-secondary">수정</a>'
-                       + '<button class="btn btn-sm btn-outline-danger" onclick="doDelete(' + p.data.id + ')">삭제</button>';
+                       + '<button class="btn btn-sm btn-outline-danger" data-action="doDelete" data-args="[' + p.data.id + ']">삭제</button>';
               }},
         ],
         defaultColDef: { sortable: true, filter: true, resizable: true },
@@ -330,5 +330,12 @@
         form.submit();
     };
 }());
+
+registerActions({
+    toggleFeatured: toggleFeatured,
+    doDelete: doDelete,
+    clearSelection: clearSelection,
+    submitBulk: submitBulk,
+});
 </script>
 <?= $this->endSection() ?>

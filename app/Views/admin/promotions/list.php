@@ -67,7 +67,7 @@
                 <div class="d-flex gap-1">
                     <a href="/admin/promotions/<?= $p['id'] ?>/edit" class="btn btn-sm btn-outline-secondary">수정</a>
                     <form method="post" action="/admin/promotions/<?= $p['id'] ?>/delete"
-                          onsubmit="return confirm('기획전을 삭제하시겠습니까?')">
+                          data-confirm-native="기획전을 삭제하시겠습니까?">
                         <?= csrf_field() ?>
                         <button type="submit" class="btn btn-sm btn-outline-danger">삭제</button>
                     </form>
