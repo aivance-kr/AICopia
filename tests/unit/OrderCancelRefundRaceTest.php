@@ -257,6 +257,72 @@ final class OrderCancelRefundRaceTest extends CIUnitTestCase
         $this->assertSame(1, db_connect()->table('product_reviews')->where('order_id', $ctx['order_id'])->countAllResults());
     }
 
+    /** 포인트를 이미 썼어도 리뷰는 지워지고, 다시 써도 또 적립되지 않는다. */
+    public function testReviewRewardCannotBeEarnedAgainAfterSpending(): void
+    {
+        $ctx = $this->createOrder('delivered');
+        $db  = db_connect();
+
+        $first = $this->writeReview($ctx);
+        $db->table('users')->where('id', $ctx['user_id'])->update(['point_balance' => 40]);
+
+        $this->assertTrue(new ProductReviewModel()->deleteReview((int) $first));
+        $this->assertSame(0, $this->points($ctx['user_id']));
+
+        $log = $db->table('point_logs')->where('user_id', $ctx['user_id'])->where('type', 'cancel')->get()->getRowArray();
+        $this->assertSame(-40, (int) $log['amount'], '실제로 회수한 금액을 남겨야 합니다.');
+        $this->assertStringContainsString('110P 미회수', $log['note']);
+
+        $second = $this->writeReview($ctx);
+        $this->assertNotNull($second, '리뷰 자체는 다시 쓸 수 있어야 합니다.');
+        $this->assertSame(0, $this->points($ctx['user_id']));
+        $this->assertSame(0, (int) new ProductReviewModel()->find($second)['is_rewarded']);
+    }
+
+    /** 전액 회수된 뒤 다시 쓴 리뷰는 정상 적립된다. */
+    public function testReviewRewardIsGrantedAgainAfterFullRevocation(): void
+    {
+        $ctx = $this->createOrder('delivered');
+
+        $this->assertTrue(new ProductReviewModel()->deleteReview((int) $this->writeReview($ctx)));
+        $this->assertSame(0, $this->points($ctx['user_id']));
+
+        $this->assertNotNull($this->writeReview($ctx));
+        $this->assertSame(150, $this->points($ctx['user_id']));
+    }
+
+    /** @return array<string, array{string, string, \Closure(OrderModel, int): bool}> */
+    public static function earnedPointRevocationProvider(): array
+    {
+        return [
+            '환불 완료' => ['refund_requested', 'refunded', static fn (OrderModel $m, int $id): bool => $m->markRefunded($id)],
+            '반품 승인' => ['return_requested', 'return_approved', static fn (OrderModel $m, int $id): bool => $m->approveReturn($id)],
+        ];
+    }
+
+    /** 적립 포인트를 이미 쓴 회원의 환불·반품도 처리되고, 남은 잔액만 회수한다. */
+    #[DataProvider('earnedPointRevocationProvider')]
+    public function testRefundSucceedsWhenEarnedPointsWereSpent(string $from, string $to, \Closure $transition): void
+    {
+        $ctx = $this->createOrder($from, 'toss', 'RR-TID' . uniqid());
+        $db  = db_connect();
+        // 사용 포인트 환급이 없는 주문이어야 잔액이 회수액보다 적은 상황이 된다.
+        $db->table('orders')->where('id', $ctx['order_id'])->update(['point_used_amount' => 0]);
+        $db->table('users')->where('id', $ctx['user_id'])->update(['point_balance' => 100]);
+        $db->table('point_logs')->insert([
+            'user_id' => $ctx['user_id'], 'type' => 'earn', 'amount' => self::POINT_EARNED,
+            'order_id' => $ctx['order_id'], 'created_at' => date('Y-m-d H:i:s'),
+        ]);
+
+        $this->assertTrue($transition($this->model, $ctx['order_id']));
+
+        $this->assertSame($to, $db->table('orders')->where('id', $ctx['order_id'])->get()->getRowArray()['status']);
+        $this->assertSame(0, $this->points($ctx['user_id']));
+        $log = $db->table('point_logs')->where('order_id', $ctx['order_id'])->where('type', 'cancel')->get()->getRowArray();
+        $this->assertSame(-100, (int) $log['amount']);
+        $this->assertStringContainsString('200P 미회수', $log['note']);
+    }
+
     /** 주문 행을 잠그고 확인하는지 — 잠금이 없으면 바뀌기 전 상태를 보고 저장해 버린다. */
     public function testReviewWaitsForConcurrentOrderChange(): void
     {

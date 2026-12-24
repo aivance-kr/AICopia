@@ -904,18 +904,12 @@ class OrderModel extends Model
                 ->get()->getRowArray();
 
             if ($earnLog) {
-                $this->db->query(
-                    'UPDATE users SET point_balance = GREATEST(0, point_balance - ?) WHERE id = ?',
-                    [$order['point_earned_amount'], $order['user_id']]
+                new PointLogModel()->revoke(
+                    (int) $order['user_id'],
+                    (int) $order['point_earned_amount'],
+                    $orderId,
+                    '환불로 인한 포인트 회수'
                 );
-                $this->db->table('point_logs')->insert([
-                    'user_id'    => $order['user_id'],
-                    'type'       => 'cancel',
-                    'amount'     => -(int)$order['point_earned_amount'],
-                    'order_id'   => $orderId,
-                    'note'       => '환불로 인한 포인트 회수',
-                    'created_at' => date('Y-m-d H:i:s'),
-                ]);
             }
         }
 
@@ -1007,18 +1001,12 @@ class OrderModel extends Model
                 ->get()->getRowArray();
 
             if ($earnLog) {
-                $this->db->query(
-                    'UPDATE users SET point_balance = GREATEST(0, point_balance - ?) WHERE id = ?',
-                    [$order['point_earned_amount'], $order['user_id']]
+                new PointLogModel()->revoke(
+                    (int) $order['user_id'],
+                    (int) $order['point_earned_amount'],
+                    $orderId,
+                    '반품으로 인한 포인트 회수'
                 );
-                $this->db->table('point_logs')->insert([
-                    'user_id'    => $order['user_id'],
-                    'type'       => 'cancel',
-                    'amount'     => -(int) $order['point_earned_amount'],
-                    'order_id'   => $orderId,
-                    'note'       => '반품으로 인한 포인트 회수',
-                    'created_at' => date('Y-m-d H:i:s'),
-                ]);
             }
         }
 

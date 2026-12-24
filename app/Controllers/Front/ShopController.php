@@ -391,7 +391,7 @@ class ShopController extends BaseController
         // AI 리뷰 요약 재생성 (백그라운드 워커가 처리)
         \App\Libraries\AiProvider\ReviewSummaryHandler::enqueue((int) $product['id']);
 
-        if ($rewarded) {
+        if ((int) ($this->reviewModel->find($reviewId)['is_rewarded'] ?? 0) === 1) {
             return $this->response->setJSON(['success' => true, 'message' => '리뷰가 등록되었습니다. 150 포인트가 적립되었습니다!']);
         }
 

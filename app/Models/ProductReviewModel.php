@@ -11,6 +11,11 @@ class ProductReviewModel extends Model
     protected $table         = 'product_reviews';
     protected $primaryKey    = 'id';
     protected $useTimestamps = true;
+    /** 사진·30자 이상 리뷰에 지급하는 포인트 */
+    private const int REWARD_POINTS = 150;
+
+    private const string REVOKE_NOTE = '리뷰 삭제로 인한 포인트 회수';
+
     protected $allowedFields = [
         'product_id', 'order_id', 'user_id', 'content', 'rating', 'is_rewarded', 'is_hidden', 'is_negative',
     ];
@@ -143,6 +148,7 @@ class ProductReviewModel extends Model
      *
      * @param  array{product_id: int, order_id: int, user_id: int, content: string, rating: int} $data
      * @param  list<string>                                                                       $imagePaths
+     * @param  bool                                                                               $reward     적립 조건을 충족했는지. 실제 지급 여부는 is_rewarded 에 남는다
      * @return int|null 저장된 리뷰 id. 이미 작성했거나 작성할 수 없는 주문이면 null
      */
     public function createForOrder(array $data, array $imagePaths, bool $reward): ?int
@@ -175,7 +181,7 @@ class ProductReviewModel extends Model
             ]);
         }
 
-        if ($reward) {
+        if ($reward && ! $this->hasUnrecoveredReward($data['order_id'])) {
             $this->grantPoints($reviewId, $data['user_id']);
         }
 
@@ -189,32 +195,54 @@ class ProductReviewModel extends Model
     {
         $this->db->table('product_reviews')->where('id', $reviewId)->update(['is_rewarded' => 1]);
         $this->db->query(
-            'UPDATE users SET point_balance = point_balance + 150 WHERE id = ?',
-            [$userId]
+            'UPDATE users SET point_balance = point_balance + ? WHERE id = ?',
+            [self::REWARD_POINTS, $userId]
         );
         $this->db->table('point_logs')->insert([
             'user_id'    => $userId,
             'type'       => 'earn',
-            'amount'     => 150,
+            'amount'     => self::REWARD_POINTS,
             'note'       => '리뷰 작성 포인트 적립',
             'created_at' => date('Y-m-d H:i:s'),
         ]);
     }
 
-    /** 리뷰 삭제 — 이미지 파일·DB + 포인트 회수까지 처리 */
+    /**
+     * 리뷰 삭제 — 이미지 파일·DB + 포인트 회수까지 처리
+     *
+     * 파일은 되돌릴 수 없으므로 DB 처리가 확정된 뒤에 지운다.
+     */
     public function deleteReview(int $reviewId, ?int $userId = null): bool
     {
-        $builder = $this->where('id', $reviewId);
-        if ($userId !== null) {
-            $builder->where('user_id', $userId);
-        }
-        $review = $builder->first();
-        if (! $review) {
+        $this->db->transStart();
+
+        $review = $this->db->query('SELECT * FROM product_reviews WHERE id = ? FOR UPDATE', [$reviewId])->getRowArray();
+        if ($review === null || ($userId !== null && (int) $review['user_id'] !== $userId)) {
+            $this->db->transRollback();
             return false;
         }
 
         $images = $this->db->table('product_review_images')
+            ->select('image_path')
             ->where('review_id', $reviewId)->get()->getResultArray();
+
+        $this->db->table('product_review_images')->where('review_id', $reviewId)->delete();
+
+        if ((int) $review['is_rewarded'] === 1) {
+            new PointLogModel()->revoke(
+                (int) $review['user_id'],
+                self::REWARD_POINTS,
+                (int) $review['order_id'],
+                self::REVOKE_NOTE
+            );
+        }
+
+        $this->delete($reviewId);
+
+        $this->db->transComplete();
+        if (! $this->db->transStatus()) {
+            return false;
+        }
 
         foreach ($images as $img) {
             $path = FCPATH . ltrim((string) $img['image_path'], '/');
@@ -223,24 +251,22 @@ class ProductReviewModel extends Model
             }
         }
 
-        $this->db->table('product_review_images')->where('review_id', $reviewId)->delete();
-
-        if ((int) $review['is_rewarded'] === 1) {
-            $this->db->query(
-                'UPDATE users SET point_balance = GREATEST(0, point_balance - 150) WHERE id = ?',
-                [$review['user_id']]
-            );
-            $this->db->table('point_logs')->insert([
-                'user_id'    => $review['user_id'],
-                'type'       => 'cancel',
-                'amount'     => -150,
-                'note'       => '리뷰 삭제로 인한 포인트 회수',
-                'created_at' => date('Y-m-d H:i:s'),
-            ]);
-        }
-
-        $this->delete($reviewId);
         return true;
+    }
+
+    /**
+     * 이 주문의 리뷰 포인트를 회수하지 못한 적이 있는지.
+     *
+     * 포인트를 쓴 뒤 리뷰를 지우고 다시 쓰는 방식으로 반복해서 적립받지 못하게 한다.
+     */
+    private function hasUnrecoveredReward(int $orderId): bool
+    {
+        return $this->db->table('point_logs')
+            ->where('order_id', $orderId)
+            ->where('type', 'cancel')
+            ->like('note', self::REVOKE_NOTE, 'after')
+            ->where('amount >', -self::REWARD_POINTS)
+            ->countAllResults() > 0;
     }
 
     /** 숨김/노출 토글 */
