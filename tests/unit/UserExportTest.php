@@ -7,6 +7,8 @@ namespace Tests\Unit;
 use App\Controllers\Admin\UserController;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 
 /**
  * UserController::export() 검증
@@ -239,5 +241,31 @@ final class UserExportTest extends CIUnitTestCase
         $this->assertContains((string) $goldMemberId, $ids);
         $this->assertNotContains((string) $silverMemberId, $ids);
         $this->assertNotContains((string) $goldAdminId, $ids);
+    }
+
+    /** 회원이 정한 닉네임이 엑셀 수식으로 들어가면 안 된다. */
+    public function testNicknameStartingWithEqualsIsExportedAsText(): void
+    {
+        $nickname = '=1+1&"' . substr(uniqid(), -6) . '"';
+        $userId   = $this->insertUser(['nickname' => $nickname]);
+
+        $controller = new UserController();
+        $controller->initController(service('request'), service('response'), service('logger'));
+        $path = tempnam(sys_get_temp_dir(), 'xls');
+        file_put_contents($path, $controller->export()->getBody());
+        $sheet = IOFactory::load($path)->getActiveSheet();
+        unlink($path);
+
+        foreach ($sheet->getRowIterator(2) as $row) {
+            $rowNumber = $row->getRowIndex();
+            if ((int) $sheet->getCell("A{$rowNumber}")->getValue() === $userId) {
+                $this->assertSame($nickname, $sheet->getCell("B{$rowNumber}")->getValue());
+                $this->assertSame(DataType::TYPE_STRING, $sheet->getCell("B{$rowNumber}")->getDataType());
+                $this->assertSame(DataType::TYPE_NUMERIC, $sheet->getCell("A{$rowNumber}")->getDataType());
+
+                return;
+            }
+        }
+        $this->fail('내보낸 엑셀에 회원이 없습니다.');
     }
 }

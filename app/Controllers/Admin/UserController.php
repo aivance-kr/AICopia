@@ -277,6 +277,8 @@ class UserController extends BaseController
         $roleLabels  = ['admin' => '관리자', 'member' => '일반회원'];
 
         $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        // 회원이 입력한 값이 '=' 로 시작해도 수식이 되지 않도록 문자열은 문자열로만 넣는다.
+        $spreadsheet->setValueBinder(new \PhpOffice\PhpSpreadsheet\Cell\StringValueBinder()->setNumericConversion(false));
         $sheet       = $spreadsheet->getActiveSheet();
         $col         = fn (int $c, int $r): string =>
             \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c) . $r;
