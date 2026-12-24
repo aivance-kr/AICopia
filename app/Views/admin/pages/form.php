@@ -63,10 +63,10 @@
 
 <?= $this->endSection() ?>
 <?= $this->section('scripts') ?>
-<!-- TinyMCE 에디터 (무료 CDN) -->
-<script src="/tinymce/tinymce.min.js" referrerpolicy="origin"></script>
+<!-- HugeRTE 에디터 (자체 호스팅) -->
+<script src="/hugerte/hugerte.min.js" referrerpolicy="origin"></script>
 <script>
-tinymce.init({
+hugerte.init({
     selector: '#editor',
     language: 'ko_KR',
     height: 400,

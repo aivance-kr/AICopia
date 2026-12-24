@@ -94,7 +94,7 @@
 | `app/Controllers/Admin/PopupController.php` | 관리자 CRUD |
 | `app/Controllers/BaseController.php` | `$activePopups` 전역 주입 |
 | `app/Views/admin/popups/list.php` | 관리자 목록 뷰 |
-| `app/Views/admin/popups/form.php` | 등록/수정 폼 (TinyMCE + 이미지 + 메뉴 체크박스) |
+| `app/Views/admin/popups/form.php` | 등록/수정 폼 (HugeRTE + 이미지 + 메뉴 체크박스) |
 | `app/Views/themes/default/components/popups.php` | 프론트 팝업 오버레이 렌더링 |
 | `public/themes/default/js/popup.js` | 표시/닫기/쿠키 JS |
 | `app/Views/themes/default/layouts/main.php` | 팝업 컴포넌트 삽입 |
