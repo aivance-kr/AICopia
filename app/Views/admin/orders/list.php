@@ -127,9 +127,9 @@
               cellRenderer: function(p) {
                   var cls  = STATUS_BADGE[p.value] || 'secondary';
                   var html = '<span class="badge bg-' + cls + '">' + esc(p.data.status_label) + '</span>';
-                  // 취소됐는데 PG 청구가 살아 있는 주문 — 환불이 남아 있다.
+                  // 취소됐는데 받은 돈이 남아 있는 주문 — 환불이 남아 있다.
                   if (p.data.refund_pending) {
-                      html += ' <span class="badge bg-danger" title="PG 결제가 취소되지 않았습니다">환불 필요</span>';
+                      html += ' <span class="badge bg-danger" title="결제 금액이 아직 환불되지 않았습니다">환불 필요</span>';
                   }
                   return html;
               }},

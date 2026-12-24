@@ -454,8 +454,8 @@ final class OrderLifecycleTest extends CIUnitTestCase
         $this->assertSame(3, (int) $p['stock']);
     }
 
-    /** X-03: paid 취소 → payment.status='cancelled' */
-    public function testCancelOrder_paidStatus_paymentCancelled(): void
+    /** X-03: paid 취소 → 환불 전이므로 결제는 paid 로 남고 "환불 필요" 목록에 뜬다 */
+    public function testCancelOrder_paidStatus_becomesRefundPending(): void
     {
         $db      = db_connect();
         $userId  = $this->insertUser();
@@ -465,7 +465,8 @@ final class OrderLifecycleTest extends CIUnitTestCase
         $this->model->cancelOrder($orderId, $userId);
 
         $payment = $db->table('payments')->where('order_id', $orderId)->get()->getRowArray();
-        $this->assertSame('cancelled', $payment['status']);
+        $this->assertSame('paid', $payment['status']);
+        $this->assertNotNull($this->model->findRefundPendingPayment($orderId));
     }
 
     /** X-04: pending 취소 → 재고 변경 없음 */

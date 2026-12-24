@@ -119,17 +119,38 @@ class InicisAdapter implements PGInterface
             return ['success' => false, 'message' => $response['resultMsg'] ?? 'PG 확인 실패'];
         }
 
+        // 가상계좌는 계좌만 발급된 상태로 성공이 돌아온다 — 아직 입금되지 않았으므로
+        // 결제 완료로 처리하면 안 된다.
+        if (strcasecmp((string) ($response['payMethod'] ?? ''), 'VBank') === 0) {
+            log_message('critical', sprintf(
+                '이니시스 가상계좌 발급 응답 — 미입금으로 거부, 확인 필요: tid=%s',
+                (string) ($response['tid'] ?? '없음'),
+            ));
+
+            return ['success' => false, 'message' => '가상계좌 결제는 지원하지 않습니다.'];
+        }
+
         if ((int) ($response['amt'] ?? 0) !== $expectedAmount) {
             return ['success' => false, 'message' => '결제 금액 불일치'];
         }
 
-        return [
+        $result = [
             'success' => true,
             'tid'     => $response['tid'],
             'method'  => $this->mapMethod($response['payMethod'] ?? ''),
             'amount'  => (int) $response['amt'],
             'raw'     => $response,
         ];
+
+        // 주문번호 필드 이름이 응답 규격마다 달라 있는 값을 쓴다.
+        $orderNumber = $response['MOID'] ?? $response['moid'] ?? $response['oid'] ?? null;
+        if (is_string($orderNumber) && $orderNumber !== '') {
+            $result['order_number'] = $orderNumber;
+        } else {
+            log_message('warning', '이니시스 승인 응답에 주문번호가 없어 대조하지 못했습니다: tid=' . $response['tid']);
+        }
+
+        return $result;
     }
 
     /** @return array{success: bool, message: string} */
@@ -178,7 +199,7 @@ class InicisAdapter implements PGInterface
      * @param  array<string, mixed> $body
      * @return array<string, mixed>
      */
-    private function request(string $method, string $path, array $body = []): array
+    protected function request(string $method, string $path, array $body = []): array
     {
         $ch = curl_init($this->apiBase . $path);
         curl_setopt_array($ch, [

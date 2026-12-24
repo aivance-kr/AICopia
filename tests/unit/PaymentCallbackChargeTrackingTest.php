@@ -270,6 +270,46 @@ final class PaymentCallbackChargeTrackingTest extends CIUnitTestCase
 
     // ── 회귀 테스트 ───────────────────────────────────────────────────────────
 
+    /** 다른 주문번호로 승인된 결제는 이 주문을 확정하지 못하고 환불 대상으로 남는다. */
+    public function testOrderNumberMismatchDoesNotConfirmOrder(): void
+    {
+        $db        = db_connect();
+        $userId    = $this->insertUser();
+        $attemptId = $this->createAttempt($userId, $this->insertProduct(), null, 0, 0);
+        $payable   = (int) $db->table('order_attempts')->where('id', $attemptId)->get()->getRowArray()['payable_amount'];
+        session()->set(['user_id' => $userId, 'user_role' => 'member']);
+
+        $tid      = 'TID-CB-ORDER-' . uniqid();
+        $response = $this->runCallback(
+            ['attempt_id' => $attemptId, 'paymentKey' => 'PAYKEY-' . uniqid()],
+            ['success' => true, 'tid' => $tid, 'method' => 'card', 'amount' => $payable, 'order_number' => 'OTHER', 'raw' => []],
+        );
+        $this->trackOrdersOf($userId);
+
+        $this->assertStringContainsString('order/fail', $response->getHeaderLine('Location'));
+        $this->assertSame('cancelled', $db->table('orders')->where('user_id', $userId)->get()->getRowArray()['status']);
+        $this->assertContains($tid, array_column($this->orderModel->findRefundPending(), 'pg_tid'));
+    }
+
+    /** 주문번호가 맞으면 정상 확정된다. */
+    public function testMatchingOrderNumberConfirmsOrder(): void
+    {
+        $db        = db_connect();
+        $userId    = $this->insertUser();
+        $attemptId = $this->createAttempt($userId, $this->insertProduct(), null, 0, 0);
+        $attempt   = $db->table('order_attempts')->where('id', $attemptId)->get()->getRowArray();
+        session()->set(['user_id' => $userId, 'user_role' => 'member']);
+
+        $response = $this->runCallback(
+            ['attempt_id' => $attemptId, 'paymentKey' => 'PAYKEY-' . uniqid()],
+            ['success' => true, 'tid' => 'TID-' . uniqid(), 'method' => 'card', 'amount' => (int) $attempt['payable_amount'], 'order_number' => $attempt['order_number'], 'raw' => []],
+        );
+        $this->trackOrdersOf($userId);
+
+        $this->assertStringContainsString('order/complete', $response->getHeaderLine('Location'));
+        $this->assertSame('paid', $db->table('orders')->where('user_id', $userId)->get()->getRowArray()['status']);
+    }
+
     /**
      * T-01: 승인 금액이 주문 금액과 다르면 취소 주문 + paid 결제행을 남겨
      * 관리자 "환불 필요" 목록에서 청구를 추적할 수 있어야 한다.

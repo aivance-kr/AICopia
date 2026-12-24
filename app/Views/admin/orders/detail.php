@@ -91,13 +91,14 @@ $showReceipt = $receipt !== null && $receipt->paidAt !== null;
 </div>
 
 <?php if (! empty($refundPending)): ?>
-<!-- 확정 실패로 취소됐지만 PG 청구가 살아 있는 주문 — 환불이 남아 있다 -->
+<?php $isBankRefund = ($payment['pg_provider'] ?? '') === 'bank_transfer'; ?>
+<!-- 취소됐지만 받은 돈이 남아 있는 주문 — 환불이 남아 있다 -->
 <div class="alert alert-danger d-flex align-items-start gap-3 mb-4">
     <i class="bi bi-exclamation-octagon-fill fs-4"></i>
     <div class="flex-grow-1">
         <div class="fw-semibold mb-1">환불이 필요한 주문입니다</div>
         <div class="small mb-2">
-            재고 부족으로 주문은 취소됐지만 <strong>PG 결제는 승인된 상태로 남아 있습니다.</strong>
+            주문은 취소됐지만 <strong><?= $isBankRefund ? '입금받은 금액이 아직 환불되지 않았습니다.' : 'PG 결제는 승인된 상태로 남아 있습니다.' ?></strong>
             쿠폰·포인트는 이미 복구되었습니다. 고객에게 청구된 금액을 환불해 주세요.
             <?php if ($payment): ?>
             <br>
@@ -108,6 +109,7 @@ $showReceipt = $receipt !== null && $receipt->paidAt !== null;
             </span>
             <?php endif; ?>
         </div>
+        <?php if (! $isBankRefund): ?>
         <form method="post" action="/admin/orders/<?= (int) $order['id'] ?>/pg-cancel" class="d-inline"
               onsubmit="return confirm('PG 에 결제 취소를 요청합니다. 계속할까요?');">
             <?= csrf_field() ?>
@@ -115,7 +117,19 @@ $showReceipt = $receipt !== null && $receipt->paidAt !== null;
                 <i class="bi bi-arrow-counterclockwise me-1"></i>PG 취소 요청
             </button>
         </form>
-        <span class="small text-muted ms-2">실패하면 PG 콘솔에서 직접 취소해 주세요.</span>
+        <?php endif; ?>
+        <form method="post" action="/admin/orders/<?= (int) $order['id'] ?>/refund-complete" class="d-inline"
+              onsubmit="return confirm('실제로 환불을 마쳤습니까? 이 버튼은 돈을 돌려주지 않고 목록에서만 내립니다.');">
+            <?= csrf_field() ?>
+            <button type="submit" class="btn btn-sm btn-outline-danger">
+                <i class="bi bi-check2 me-1"></i>환불 완료 처리
+            </button>
+        </form>
+        <div class="small text-muted mt-2">
+            <?= $isBankRefund
+                ? '계좌로 직접 환불한 뒤 "환불 완료 처리"를 눌러 주세요.'
+                : 'PG 취소 요청이 실패하면 PG 콘솔에서 직접 취소한 뒤 "환불 완료 처리"를 눌러 주세요.' ?>
+        </div>
     </div>
 </div>
 <?php endif; ?>

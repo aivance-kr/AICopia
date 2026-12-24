@@ -221,6 +221,7 @@ $routes->group('admin', ['filter' => 'auth:admin'], function ($routes) {
     $routes->post('orders/(:num)/cancel', 'Admin\OrderController::cancel/$1');
     $routes->post('orders/(:num)/refund', 'Admin\OrderController::refund/$1');
     $routes->post('orders/(:num)/pg-cancel', 'Admin\OrderController::cancelPgCharge/$1');
+    $routes->post('orders/(:num)/refund-complete', 'Admin\OrderController::completeRefund/$1');
     $routes->post('orders/(:num)/bank_confirm', 'Admin\OrderController::confirmBankTransfer/$1');
     $routes->post('orders/(:num)/return-approve', 'Admin\OrderController::approveReturn/$1');
     $routes->post('orders/(:num)/return-reject', 'Admin\OrderController::rejectReturn/$1');

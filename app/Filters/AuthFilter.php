@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filters;
 
 use App\Libraries\FrameBridge;
+use App\Libraries\SessionAccountGuard;
 use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -34,14 +35,12 @@ class AuthFilter implements FilterInterface
             return redirect()->to('/auth/login')->with('error', '로그인이 필요합니다.');
         }
 
-        // 관리자가 강제 탈퇴시킨 회원의 세션이 만료 전까지 살아있지 않도록,
-        // PK 단건 조회로 매 요청 탈퇴 여부를 확인한다(인덱스를 타는 조회라 부하가 작다).
-        $userId = (int) $session->get('user_id');
-        $user   = db_connect()->table('users')->select('withdrawn_at')->where('id', $userId)->get()->getRowArray();
-
-        if (is_array($user) && ! empty($user['withdrawn_at'])) {
-            $session->destroy();
-            return redirect()->to('/auth/login')->with('error', '탈퇴한 계정입니다.');
+        // 탈퇴·비활성·권한 회수가 이미 로그인한 세션에도 바로 적용되게 한다.
+        // 전역 AccountStateFilter 가 먼저 맞추지만, 권한 판정이 전역 필터 설정에
+        // 의존하지 않도록 여기서도 확인한다.
+        $error = new SessionAccountGuard()->refresh();
+        if ($error !== null) {
+            return redirect()->to('/auth/login')->with('error', $error);
         }
 
         if ($requiredRole === 'admin' && $session->get('user_role') !== 'admin') {
