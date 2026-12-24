@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\Front;
 
 use App\Controllers\BaseController;
+use App\Libraries\AttemptLimiter;
 use App\Models\BannerModel;
 use App\Models\CategoryModel;
 use App\Models\ProductAddonModel;
@@ -26,6 +27,12 @@ class ShopController extends BaseController
     private readonly ProductReviewModel $reviewModel;
     private readonly ProductSkuModel    $skuModel;
     private readonly WishlistModel      $wishlistModel;
+    /** 비회원이 이메일 하나로 하루에 신청할 수 있는 재입고 알림 수 */
+    private const int RESTOCK_MAX_PER_EMAIL = 10;
+
+    /** 비회원이 IP 하나로 한 시간에 신청할 수 있는 재입고 알림 수 */
+    private const int RESTOCK_MAX_PER_IP = 30;
+
     private readonly RestockAlertModel  $restockModel;
 
     public function __construct()
@@ -529,6 +536,15 @@ class ShopController extends BaseController
 
         if ($this->restockModel->exists((int) $product['id'], $email)) {
             return $this->response->setJSON(['success' => true, 'already' => true, 'message' => '이미 재입고 알림이 신청되어 있습니다.']);
+        }
+
+        // 비회원은 남의 이메일도 넣을 수 있으므로 받는 주소와 IP 를 각각 제한한다.
+        $ip = $this->request->getIPAddress();
+        if ($userId === 0 && (
+            ! new AttemptLimiter('restock_email', self::RESTOCK_MAX_PER_EMAIL, DAY)->attempt(mb_strtolower($email))
+            || (AttemptLimiter::isPublicIp($ip) && ! new AttemptLimiter('restock_ip', self::RESTOCK_MAX_PER_IP, HOUR)->attempt($ip))
+        )) {
+            return $this->response->setJSON(['success' => false, 'message' => '신청이 너무 많습니다. 잠시 후 다시 시도해주세요.']);
         }
 
         $this->restockModel->insert([
