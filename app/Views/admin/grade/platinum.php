@@ -59,7 +59,7 @@
                     <td class="text-end small text-muted"><?= date('Y.m.d', strtotime($m['created_at'])) ?></td>
                     <td class="text-end">
                         <form method="post" action="/admin/grade/platinum/<?= (int) $m['id'] ?>/promote"
-                              onsubmit="return confirm('<?= esc($m['nickname']) ?> 님을 플래티넘으로 승급하겠습니까?')">
+                              data-confirm-native="<?= esc($m['nickname']) ?> 님을 플래티넘으로 승급하겠습니까?">
                             <?= csrf_field() ?>
                             <button class="btn btn-sm btn-primary">
                                 <i class="bi bi-arrow-up-circle me-1"></i>플래티넘 승급

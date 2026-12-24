@@ -103,7 +103,7 @@
     <div class="card-header bg-white d-flex justify-content-between align-items-center">
         <strong>등록 예정 상품 (<?= count($preview) ?>건)</strong>
         <form method="post" action="/admin/products/import/confirm"
-              onsubmit="return confirm('<?= count($preview) ?>개 상품을 등록하시겠습니까?')">
+              data-confirm-native="<?= count($preview) ?>개 상품을 등록하시겠습니까?">
             <?= csrf_field() ?>
             <button type="submit" class="btn btn-success btn-sm">
                 <i class="bi bi-check2-circle me-1"></i>등록 확정

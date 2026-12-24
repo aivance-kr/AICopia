@@ -69,7 +69,7 @@
         <?php if ($canEdit): ?>
             <a href="/board/<?= esc($board['slug']) ?>/<?= $post['id'] ?>/edit" class="btn btn-sm btn-outline-secondary">수정</a>
             <form method="post" action="/board/<?= esc($board['slug']) ?>/<?= $post['id'] ?>/delete"
-                  onsubmit="return confirm('삭제하시겠습니까?')">
+                  data-confirm-native="삭제하시겠습니까?">
                 <?= csrf_field() ?>
                 <button class="btn btn-sm btn-outline-danger">삭제</button>
             </form>
@@ -95,7 +95,7 @@
                     <span class="text-muted small"><?= date('Y년 n월 j일 G시 i분', strtotime($c['created_at'])) ?></span>
                     <?php if ($role === 'admin' || ($userId && $c['user_id'] == $userId)): ?>
                     <form method="post" action="/board/<?= esc($board['slug']) ?>/<?= $post['id'] ?>/comment/<?= $c['id'] ?>/delete"
-                          onsubmit="return confirm('삭제?')">
+                          data-confirm-native="삭제?">
                         <?= csrf_field() ?>
                         <button class="btn btn-link btn-sm text-danger p-0">삭제</button>
                     </form>
@@ -153,7 +153,8 @@
 
 <?= $this->endSection() ?>
 <?= $this->section('scripts') ?>
-<script>
+<script src="/js/actions.js"></script>
+<script <?= csp_script_nonce() ?>>
 const guestModal = document.getElementById('guestModal');
 guestModal.addEventListener('show.bs.modal', function(e) {
     const action = e.relatedTarget.dataset.action;

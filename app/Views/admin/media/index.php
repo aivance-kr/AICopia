@@ -28,12 +28,12 @@
                 <div class="small text-truncate text-muted mb-1" title="<?= esc($m['original_name']) ?>"><?= esc($m['original_name']) ?></div>
                 <div class="input-group input-group-sm">
                     <input type="text" class="form-control form-control-sm" value="/<?= esc($m['file_path']) ?>"
-                           onclick="this.select()" readonly title="클릭하여 경로 복사">
+                           data-action="selectText" readonly title="클릭하여 경로 복사">
                 </div>
                 <div class="d-flex gap-1 mt-1">
                     <button class="btn btn-xs btn-outline-secondary btn-sm flex-fill"
-                            onclick="copyPath('/<?= esc($m['file_path']) ?>')"><i class="bi bi-clipboard"></i></button>
-                    <form method="post" action="/admin/media/<?= $m['id'] ?>/delete" onsubmit="return confirm('삭제?')" class="flex-fill">
+                            data-action="copyPath" data-args="<?= esc(json_encode(['/' . $m['file_path']])) ?>"><i class="bi bi-clipboard"></i></button>
+                    <form method="post" action="/admin/media/<?= $m['id'] ?>/delete" data-confirm-native="삭제?" class="flex-fill">
                         <?= csrf_field() ?>
                         <button class="btn btn-xs btn-outline-danger btn-sm w-100"><i class="bi bi-trash"></i></button>
                     </form>
@@ -59,7 +59,7 @@
 
 <?= $this->endSection() ?>
 <?= $this->section('scripts') ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 const dropZone  = document.getElementById('dropZone');
 const fileInput = document.getElementById('fileInput');
 
@@ -88,5 +88,9 @@ async function uploadFiles(files) {
 function copyPath(path) {
     navigator.clipboard.writeText(path).then(() => alert('경로가 복사되었습니다:\n' + path));
 }
+
+registerActions({
+    copyPath: copyPath,
+});
 </script>
 <?= $this->endSection() ?>

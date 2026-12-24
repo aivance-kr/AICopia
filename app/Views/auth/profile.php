@@ -209,7 +209,7 @@ $showInfoTab     = ! $showPasswordTab && ! $showWithdrawTab;
                     <?php endif; ?>
 
                     <button type="submit" class="btn btn-danger"
-                            onclick="return confirm('정말 탈퇴하시겠습니까? 복구할 수 없습니다.')">
+                            data-confirm-native="정말 탈퇴하시겠습니까? 복구할 수 없습니다.">
                         회원 탈퇴
                     </button>
                     <a href="/auth/profile" class="btn btn-outline-secondary">취소</a>
@@ -225,7 +225,8 @@ $showInfoTab     = ! $showPasswordTab && ! $showWithdrawTab;
 
 <?= $this->endSection() ?>
 <?= $this->section('scripts') ?>
-<script>
+<script src="/js/actions.js"></script>
+<script <?= csp_script_nonce() ?>>
 // 비밀번호 확인 실시간 체크
 const np = document.getElementById('new_password');
 const cp = document.getElementById('confirm_password');

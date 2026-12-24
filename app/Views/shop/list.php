@@ -258,7 +258,7 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 // 가격 필터: 최소 > 최대면 제출 차단 + 인라인 힌트 (조용한 빈 결과 방지)
 (function() {
     var form = document.getElementById('filterForm');

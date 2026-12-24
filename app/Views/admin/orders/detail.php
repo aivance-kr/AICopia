@@ -111,7 +111,7 @@ $showReceipt = $receipt !== null && $receipt->paidAt !== null;
         </div>
         <?php if (! $isBankRefund): ?>
         <form method="post" action="/admin/orders/<?= (int) $order['id'] ?>/pg-cancel" class="d-inline"
-              onsubmit="return confirm('PG 에 결제 취소를 요청합니다. 계속할까요?');">
+              data-confirm-native="PG 에 결제 취소를 요청합니다. 계속할까요?">
             <?= csrf_field() ?>
             <button type="submit" class="btn btn-sm btn-danger">
                 <i class="bi bi-arrow-counterclockwise me-1"></i>PG 취소 요청
@@ -119,7 +119,7 @@ $showReceipt = $receipt !== null && $receipt->paidAt !== null;
         </form>
         <?php endif; ?>
         <form method="post" action="/admin/orders/<?= (int) $order['id'] ?>/refund-complete" class="d-inline"
-              onsubmit="return confirm('실제로 환불을 마쳤습니까? 이 버튼은 돈을 돌려주지 않고 목록에서만 내립니다.');">
+              data-confirm-native="실제로 환불을 마쳤습니까? 이 버튼은 돈을 돌려주지 않고 목록에서만 내립니다.">
             <?= csrf_field() ?>
             <button type="submit" class="btn btn-sm btn-outline-danger">
                 <i class="bi bi-check2 me-1"></i>환불 완료 처리
@@ -367,7 +367,7 @@ $showReceipt = $receipt !== null && $receipt->paidAt !== null;
                             <i class="bi bi-box-arrow-up-right me-1"></i>카드사 매출전표
                         </a>
                         <?php endif; ?>
-                        <button type="button" class="btn btn-outline-secondary" onclick="window.print()">
+                        <button type="button" class="btn btn-outline-secondary" data-action="print">
                             <i class="bi bi-printer me-1"></i>인쇄
                         </button>
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">닫기</button>
@@ -394,7 +394,7 @@ $showReceipt = $receipt !== null && $receipt->paidAt !== null;
                     입금자명: <strong class="text-dark"><?= esc($order['receiver_name']) ?></strong>
                 </p>
                 <form method="post" action="/admin/orders/<?= (int) $order['id'] ?>/bank_confirm"
-                      onsubmit="return confirm('입금을 확인하셨습니까?\n확인 시 재고가 차감되고 결제 완료 처리됩니다.')">
+                      data-confirm-native="입금을 확인하셨습니까?&#10;확인 시 재고가 차감되고 결제 완료 처리됩니다.">
                     <?= csrf_field() ?>
                     <button type="submit" class="btn btn-primary w-100">
                         <i class="bi bi-check-circle me-1"></i>입금 확인 처리
@@ -476,7 +476,7 @@ $showReceipt = $receipt !== null && $receipt->paidAt !== null;
                     <?php endif; ?>
                 </p>
                 <form method="post" action="/admin/orders/<?= (int) $order['id'] ?>/refund"
-                      onsubmit="return confirm('PG 콘솔에서 환불을 완료하셨습니까?')">
+                      data-confirm-native="PG 콘솔에서 환불을 완료하셨습니까?">
                     <?= csrf_field() ?>
                     <button type="submit" class="btn btn-warning w-100">환불 완료 처리</button>
                 </form>
@@ -512,7 +512,7 @@ $showReceipt = $receipt !== null && $receipt->paidAt !== null;
                 </p>
                 <div class="d-flex gap-2">
                     <form method="post" action="/admin/orders/<?= (int) $order['id'] ?>/return-approve"
-                          onsubmit="return confirm('반품을 승인하시겠습니까?\n재고·쿠폰·포인트가 복구됩니다.')"
+                          data-confirm-native="반품을 승인하시겠습니까?&#10;재고·쿠폰·포인트가 복구됩니다."
                           class="flex-fill">
                         <?= csrf_field() ?>
                         <button type="submit" class="btn btn-warning w-100">
@@ -520,7 +520,7 @@ $showReceipt = $receipt !== null && $receipt->paidAt !== null;
                         </button>
                     </form>
                     <form method="post" action="/admin/orders/<?= (int) $order['id'] ?>/return-reject"
-                          onsubmit="return confirm('반품을 거부하시겠습니까?\n주문이 배송 완료 상태로 복원됩니다.')"
+                          data-confirm-native="반품을 거부하시겠습니까?&#10;주문이 배송 완료 상태로 복원됩니다."
                           class="flex-fill">
                         <?= csrf_field() ?>
                         <button type="submit" class="btn btn-outline-secondary w-100">
@@ -547,7 +547,7 @@ $showReceipt = $receipt !== null && $receipt->paidAt !== null;
                     <?php endif; ?>
                 </p>
                 <form method="post" action="/admin/orders/<?= (int) $order['id'] ?>/return-refund"
-                      onsubmit="return confirm('PG 콘솔에서 환불을 완료하셨습니까?')">
+                      data-confirm-native="PG 콘솔에서 환불을 완료하셨습니까?">
                     <?= csrf_field() ?>
                     <button type="submit" class="btn btn-info w-100">
                         <i class="bi bi-check2-all me-1"></i>환불 완료 처리
@@ -585,7 +585,7 @@ $showReceipt = $receipt !== null && $receipt->paidAt !== null;
                 </p>
                 <div class="d-flex gap-2">
                     <form method="post" action="/admin/orders/<?= (int) $order['id'] ?>/exchange-approve"
-                          onsubmit="return confirm('교환을 승인하시겠습니까?\n기존 상품 재고가 복구됩니다.')"
+                          data-confirm-native="교환을 승인하시겠습니까?&#10;기존 상품 재고가 복구됩니다."
                           class="flex-fill">
                         <?= csrf_field() ?>
                         <button type="submit" class="btn btn-warning w-100">
@@ -593,7 +593,7 @@ $showReceipt = $receipt !== null && $receipt->paidAt !== null;
                         </button>
                     </form>
                     <form method="post" action="/admin/orders/<?= (int) $order['id'] ?>/exchange-reject"
-                          onsubmit="return confirm('교환을 거부하시겠습니까?\n주문이 배송 완료 상태로 복원됩니다.')"
+                          data-confirm-native="교환을 거부하시겠습니까?&#10;주문이 배송 완료 상태로 복원됩니다."
                           class="flex-fill">
                         <?= csrf_field() ?>
                         <button type="submit" class="btn btn-outline-secondary w-100">
@@ -696,7 +696,7 @@ $showReceipt = $receipt !== null && $receipt->paidAt !== null;
             </div>
         </div>
 
-        <script>
+        <script <?= csp_script_nonce() ?>>
         (function () {
             const ORIGINAL_TOTAL = <?= (int) $originalTotal ?>;
             const selectedMap    = {}; // key: "productId_skuId"
@@ -867,7 +867,7 @@ $showReceipt = $receipt !== null && $receipt->paidAt !== null;
                     PG 취소는 직접 처리하세요.
                 </p>
                 <form method="post" action="/admin/orders/<?= (int) $order['id'] ?>/cancel"
-                      onsubmit="return confirm('주문을 강제 취소하시겠습니까?\n이 작업은 되돌릴 수 없습니다.')">
+                      data-confirm-native="주문을 강제 취소하시겠습니까?&#10;이 작업은 되돌릴 수 없습니다.">
                     <?= csrf_field() ?>
                     <button type="submit" class="btn btn-danger w-100">강제 취소</button>
                 </form>
@@ -1060,7 +1060,7 @@ $showReceipt = $receipt !== null && $receipt->paidAt !== null;
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 (function () {
     var orderId  = <?= (int) $order['id'] ?>;
     var csrfName = '<?= csrf_token() ?>';

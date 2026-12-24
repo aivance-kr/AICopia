@@ -225,7 +225,7 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 (function () {
     let currentProductId = null;
     let currentStock = 0;

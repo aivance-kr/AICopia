@@ -57,7 +57,7 @@
                     <td class="text-end">
                         <a href="/admin/banners/<?= $b['id'] ?>/edit" class="btn btn-sm btn-outline-secondary">수정</a>
                         <form method="post" action="/admin/banners/<?= $b['id'] ?>/delete" class="d-inline"
-                              onsubmit="return confirm('배너를 삭제하시겠습니까?')">
+                              data-confirm-native="배너를 삭제하시겠습니까?">
                             <?= csrf_field() ?>
                             <button type="submit" class="btn btn-sm btn-outline-danger">삭제</button>
                         </form>

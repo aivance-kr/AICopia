@@ -56,7 +56,7 @@
                                         data-sort="<?= (int) $parent['sort_order'] ?>"
                                         data-active="<?= (int) $parent['is_active'] ?>">수정</button>
                                 <form method="post" action="/admin/products/categories/<?= $parent['id'] ?>/delete" class="d-inline"
-                                      onsubmit="return confirm('삭제하시겠습니까?')">
+                                      data-confirm-native="삭제하시겠습니까?">
                                     <?= csrf_field() ?>
                                     <button type="submit" class="btn btn-sm btn-outline-danger">삭제</button>
                                 </form>
@@ -83,7 +83,7 @@
                                         data-sort="<?= (int) $child['sort_order'] ?>"
                                         data-active="<?= (int) $child['is_active'] ?>">수정</button>
                                 <form method="post" action="/admin/products/categories/<?= $child['id'] ?>/delete" class="d-inline"
-                                      onsubmit="return confirm('삭제하시겠습니까?')">
+                                      data-confirm-native="삭제하시겠습니까?">
                                     <?= csrf_field() ?>
                                     <button type="submit" class="btn btn-sm btn-outline-danger">삭제</button>
                                 </form>
@@ -185,7 +185,7 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 // ▲/▼ 순서 이동
 const csrfName  = '<?= csrf_token() ?>';
 let   csrfToken = '<?= csrf_hash() ?>';

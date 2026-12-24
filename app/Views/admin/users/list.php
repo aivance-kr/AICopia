@@ -57,7 +57,7 @@
 .ag-theme-alpine .ag-cell { display: flex; align-items: center; }
 </style>
 
-<script>
+<script <?= csp_script_nonce() ?>>
 const CSRF_NAME  = document.querySelector('meta[name="csrf-name"]').content;
 const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]').content;
 
@@ -126,8 +126,8 @@ const columnDefs = [
             const id  = p.data.id;
             const unv = !p.data.is_active && p.data.email_verify_token;
             let html  = `<a href="/admin/users/${id}/edit" class="btn btn-sm btn-outline-secondary py-0">수정</a> `;
-            if (unv) html += `<button class="btn btn-sm btn-outline-warning py-0" onclick="doResend(${id})">재발송</button> `;
-            html += `<button class="btn btn-sm btn-outline-danger py-0" onclick="doDelete(${id})">삭제</button>`;
+            if (unv) html += `<button class="btn btn-sm btn-outline-warning py-0" data-action="doResend" data-args="[${id}]">재발송</button> `;
+            html += `<button class="btn btn-sm btn-outline-danger py-0" data-action="doDelete" data-args="[${id}]">삭제</button>`;
             return html;
         },
     },
@@ -236,5 +236,10 @@ async function doResend(id) {
     });
     alert('인증 메일을 재발송했습니다.');
 }
+
+registerActions({
+    doDelete: doDelete,
+    doResend: doResend,
+});
 </script>
 <?= $this->endSection() ?>

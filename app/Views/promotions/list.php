@@ -14,12 +14,12 @@
     ?>
     <div class="row g-4">
         <?php foreach ($promotions as $p):
-            $url = $p['accessible'] ? '/promotion/' . esc($p['slug']) : 'javascript:void(0)';
+            $url = $p['accessible'] ? '/promotion/' . esc($p['slug']) : '#';
         ?>
         <div class="col-12 col-md-6 col-lg-4">
             <a href="<?= $url ?>"
                <?php if (! $p['accessible']): ?>
-               onclick="alert('이 기획전은 <?= esc(addslashes($p['title'])) ?>\n해당 등급 회원만 열람할 수 있습니다.'); return false;"
+               data-action="alertRestricted" data-args="<?= esc(json_encode([$p['title']])) ?>"
                <?php endif; ?>
                class="text-decoration-none text-dark">
                 <div class="card border-0 shadow-sm h-100 promotion-card">
@@ -76,6 +76,15 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
+<script src="/js/actions.js"></script>
+<script <?= csp_script_nonce() ?>>
+registerActions({
+    alertRestricted: function (title, el, event) {
+        event.preventDefault();
+        alert('이 기획전은 ' + title + '\n해당 등급 회원만 열람할 수 있습니다.');
+    },
+});
+</script>
 <style>
 .promotion-card { transition: transform .15s, box-shadow .15s; }
 .promotion-card:hover { transform: translateY(-3px); box-shadow: 0 .5rem 1rem rgba(0,0,0,.12) !important; }

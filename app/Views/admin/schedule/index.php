@@ -201,7 +201,7 @@
 
 <?= $this->endSection() ?>
 <?= $this->section('scripts') ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 (function () {
     const csrfName  = '<?= csrf_token() ?>';
     let   csrfToken = '<?= csrf_hash() ?>';

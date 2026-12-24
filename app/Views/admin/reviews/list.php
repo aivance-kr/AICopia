@@ -29,7 +29,7 @@
 <?= $this->endSection() ?>
 <?= $this->section('scripts') ?>
 <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@31.3.4/dist/ag-grid-community.noStyle.min.js"></script>
-<script>
+<script <?= csp_script_nonce() ?>>
 (function () {
     function esc(s) {
         return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -91,9 +91,9 @@
               cellRenderer: function(p) {
                   var hiddenLabel = p.data.is_hidden ? '노출' : '숨김';
                   var hiddenCls   = p.data.is_hidden ? 'btn-outline-success' : 'btn-outline-secondary';
-                  return '<button class="btn btn-sm ' + hiddenCls + '" onclick="doToggleHidden(' + p.data.id + ', this)">'
+                  return '<button class="btn btn-sm ' + hiddenCls + '" data-action="doToggleHidden" data-args="[' + p.data.id + ']">'
                        + hiddenLabel + '</button>'
-                       + ' <button class="btn btn-sm btn-outline-danger" onclick="doDelete(' + p.data.id + ')">삭제</button>';
+                       + ' <button class="btn btn-sm btn-outline-danger" data-action="doDelete" data-args="[' + p.data.id + ']">삭제</button>';
               }},
         ],
         defaultColDef: { sortable: true, filter: true, resizable: true },
@@ -165,5 +165,10 @@
         }).then(function() { location.reload(); });
     };
 }());
+
+registerActions({
+    doToggleHidden: doToggleHidden,
+    doDelete: doDelete,
+});
 </script>
 <?= $this->endSection() ?>

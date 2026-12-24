@@ -62,7 +62,7 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 document.querySelectorAll('.btn-wish-remove').forEach(function (btn) {
     btn.addEventListener('click', function () {
         confirmDialog({

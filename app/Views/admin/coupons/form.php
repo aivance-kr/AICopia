@@ -143,7 +143,7 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 (function () {
     const typeSelect   = document.getElementById('couponType');
     const unitEl       = document.getElementById('discountUnit');

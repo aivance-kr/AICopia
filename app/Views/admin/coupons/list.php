@@ -30,7 +30,7 @@
 <?= $this->endSection() ?>
 <?= $this->section('scripts') ?>
 <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@31.3.4/dist/ag-grid-community.noStyle.min.js"></script>
-<script>
+<script <?= csp_script_nonce() ?>>
 (function () {
     var GRADE_LABELS = <?= json_encode(GradeService::LABELS) ?>;
     var GRADE_BADGES = <?= json_encode(GradeService::BADGE_CLASSES) ?>;
@@ -117,7 +117,7 @@
               cellRenderer: function(p) {
                   return '<a href="/admin/coupons/' + p.data.id + '/issue" class="btn btn-sm btn-outline-info">발급</a>'
                        + '<a href="/admin/coupons/' + p.data.id + '/edit" class="btn btn-sm btn-outline-secondary">수정</a>'
-                       + '<button class="btn btn-sm btn-outline-danger" onclick="doDeactivate(' + p.data.id + ')">비활성화</button>';
+                       + '<button class="btn btn-sm btn-outline-danger" data-action="doDeactivate" data-args="[' + p.data.id + ']">비활성화</button>';
               }},
         ],
         defaultColDef: { sortable: true, filter: true, resizable: true },
@@ -158,5 +158,9 @@
         }).then(function() { location.reload(); });
     };
 }());
+
+registerActions({
+    doDeactivate: doDeactivate,
+});
 </script>
 <?= $this->endSection() ?>
