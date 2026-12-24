@@ -116,7 +116,7 @@
 <?= $this->endSection() ?>
 <?= $this->section('scripts') ?>
 <script src="/hugerte/hugerte.min.js" referrerpolicy="origin"></script>
-<script>
+<script <?= csp_script_nonce() ?>>
 hugerte.init({
     selector: '#content-editor',
     language: 'ko_KR',

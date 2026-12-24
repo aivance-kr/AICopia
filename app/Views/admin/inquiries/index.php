@@ -66,7 +66,7 @@ $catColors = ['shipping' => 'info', 'refund' => 'warning', 'product' => 'primary
                 </td>
                 <td><?= date('Y년 n월 j일', strtotime($inq['created_at'])) ?></td>
                 <td>
-                    <form method="post" action="/admin/inquiries/<?= $inq['id'] ?>/delete" class="d-inline" onsubmit="return confirm('삭제?')">
+                    <form method="post" action="/admin/inquiries/<?= $inq['id'] ?>/delete" class="d-inline" data-confirm-native="삭제?">
                         <?= csrf_field() ?>
                         <button class="btn btn-sm btn-outline-danger">삭제</button>
                     </form>

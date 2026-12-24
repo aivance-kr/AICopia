@@ -97,7 +97,7 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 document.getElementById('btnCopy')?.addEventListener('click', function () {
     const account = document.getElementById('accountNumber').textContent.trim();
     navigator.clipboard.writeText(account).then(() => {

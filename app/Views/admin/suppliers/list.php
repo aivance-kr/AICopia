@@ -53,7 +53,7 @@
                            style="font-size:.72rem;padding:.15rem .45rem">수정</a>
                         <form method="post" action="/admin/suppliers/<?= (int) $s['id'] ?>/delete"
                               class="d-inline"
-                              onsubmit="return confirm('삭제하시겠습니까? 해당 매입처가 지정된 상품은 매입처가 해제됩니다.')">
+                              data-confirm-native="삭제하시겠습니까? 해당 매입처가 지정된 상품은 매입처가 해제됩니다.">
                             <?= csrf_field() ?>
                             <button class="btn btn-xs btn-outline-danger"
                                     style="font-size:.72rem;padding:.15rem .45rem">삭제</button>

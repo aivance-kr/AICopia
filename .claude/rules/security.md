@@ -35,3 +35,21 @@ PG 서버 등 외부에서 CSRF 토큰 없이 POST가 들어오는 라우트만 
 - `payment/callback/*` (PG 서버 콜백)
 - `board/image-upload`
 - `admin/media/upload`
+
+## CSP — 인라인 스크립트
+
+헤더는 `SecurityHeadersFilter`가 만든다. 기본은 기존 정책(`'unsafe-inline'`)을 강제하고 nonce 정책을 `Content-Security-Policy-Report-Only`로 함께 보낸다. `.env`의 `CSP_ENFORCE_NONCE = true`면 nonce 정책만 강제한다. 두 정책을 한 헤더에 합치지 않는다 — nonce가 있으면 브라우저가 `'unsafe-inline'`을 무시한다.
+
+- 인라인 스크립트는 `<script <?= csp_script_nonce() ?>>`로 연다.
+- `onclick=` 같은 `on*` 속성과 `javascript:` 링크를 쓰지 않는다(nonce로 허용할 수 없다). JS가 만드는 HTML 문자열도 같다. `public/js/actions.js`를 쓴다.
+
+| 필요한 동작 | 작성법 |
+|------|--------|
+| 클릭·변경·입력 | `data-action` / `data-action-change` / `data-action-input="함수명"` + `registerActions({ 함수명: 함수명 })` |
+| 인자 전달 | `data-args="<?= esc(json_encode([$id]), 'attr') ?>"` — 함수는 `(...인자, el, event)`를 받는다 |
+| 확인창 | `data-confirm-native="삭제하시겠습니까?"` (`data-confirm`은 프런트 `main.js`의 모달용) |
+| 이미지 대체 | `data-fallback-src="/경로"` |
+
+- 프런트 뷰는 `scripts` 섹션 맨 앞에서 `actions.js`를 불러온다(레이아웃을 바꾼 테마에서도 동작해야 한다). 관리자는 레이아웃이 불러온다.
+- 외부 도메인은 필터에 정확한 호스트로 추가한다(와일드카드 금지).
+- `SecurityHeadersFilterTest`가 뷰의 nonce 누락과 `on*` 속성을 검사한다.

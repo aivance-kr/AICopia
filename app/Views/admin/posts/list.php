@@ -25,7 +25,7 @@
 <?= $this->endSection() ?>
 <?= $this->section('scripts') ?>
 <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@31.3.4/dist/ag-grid-community.noStyle.min.js"></script>
-<script>
+<script <?= csp_script_nonce() ?>>
 (function () {
     function esc(s) {
         return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -71,7 +71,7 @@
             { headerName: '', width: 90, sortable: false, filter: false, resizable: false,
               cellStyle: { display: 'flex', alignItems: 'center', justifyContent: 'center' },
               cellRenderer: function(p) {
-                  return '<button class="btn btn-sm btn-outline-danger" onclick="doDelete(' + p.data.id + ')">삭제</button>';
+                  return '<button class="btn btn-sm btn-outline-danger" data-action="doDelete" data-args="[' + p.data.id + ']">삭제</button>';
               }},
         ],
         defaultColDef: { sortable: true, filter: true, resizable: true },
@@ -110,5 +110,9 @@
         }).then(function() { location.reload(); });
     };
 }());
+
+registerActions({
+    doDelete: doDelete,
+});
 </script>
 <?= $this->endSection() ?>

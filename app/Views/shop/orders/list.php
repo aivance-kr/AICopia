@@ -206,7 +206,7 @@ $statusBadge = [
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 (function () {
     // 대표 썸네일 로드 실패(파일 삭제·404) 시 플레이스홀더로 교체한다.
     // 미리 렌더된 숨김 플레이스홀더 대신 실패 시점에 생성해 삽입한다 — display:none 인라인

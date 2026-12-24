@@ -69,7 +69,7 @@
                         <div class="form-text">선택한 등급 회원 전체에게 발급합니다. 이미 보유한 회원은 건너뜁니다.</div>
                     </div>
                     <button type="submit" class="btn btn-warning w-100"
-                            onclick="return confirm('선택 등급 회원 전체에게 발급하겠습니까?')">
+                            data-confirm-native="선택 등급 회원 전체에게 발급하겠습니까?">
                         등급 일괄 발급
                     </button>
                 </form>

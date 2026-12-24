@@ -34,11 +34,19 @@
 
       <div class="error-actions">
         <a href="/" class="btn btn-primary">홈으로 가기</a>
-        <a href="#" class="btn btn-outline" onclick="if(history.length>1){history.back();return false;}">이전 페이지로</a>
+        <a href="#" class="btn btn-outline" id="errorBack">이전 페이지로</a>
       </div>
 
       <p class="error-footer">&copy; AICopia</p>
     </div>
   </div>
+<script <?= csp_script_nonce() ?>>
+document.getElementById('errorBack').addEventListener('click', function (event) {
+  if (history.length > 1) {
+    event.preventDefault();
+    history.back();
+  }
+});
+</script>
 </body>
 </html>

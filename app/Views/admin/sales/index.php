@@ -25,7 +25,7 @@
     </div>
 </div>
 
-<script>
+<script <?= csp_script_nonce() ?>>
 (function () {
     var btn   = document.getElementById('btnAiReport');
     var card  = document.getElementById('aiReportCard');

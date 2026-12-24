@@ -147,7 +147,7 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 (function () {
     // PHP에서 현재 설치된 테마 이름 목록 전달
     const existingThemes = <?= json_encode(array_keys($availableThemes)) ?>;

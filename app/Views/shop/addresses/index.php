@@ -122,7 +122,7 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 document.getElementById('btnPostcode')?.addEventListener('click', function () {
     openPostcode(function (data) {
         document.getElementById('zipcode').value  = data.zonecode;

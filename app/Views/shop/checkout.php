@@ -416,7 +416,7 @@ $available = \App\Libraries\AddonGrouping::order($available ?? []);
 <?= $this->section('scripts') ?>
 <script src="https://js.tosspayments.com/v1/payment"></script>
 
-<script>
+<script <?= csp_script_nonce() ?>>
 (function () {
     let   csrfHash    = '<?= csrf_hash() ?>';
 

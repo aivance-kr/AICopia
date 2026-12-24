@@ -31,8 +31,8 @@
                         <td><?= $m['is_active'] ? '<span class="badge bg-success">활성</span>' : '<span class="badge bg-secondary">비활성</span>' ?></td>
                         <td style="white-space:nowrap">
                             <button class="btn btn-xs btn-outline-secondary btn-sm"
-                                    onclick="fillEditForm(<?= htmlspecialchars(json_encode($m)) ?>)">수정</button>
-                            <form method="post" action="/admin/menus/<?= $m['id'] ?>/delete" class="d-inline" onsubmit="return confirm('삭제?')">
+                                    data-action="fillEditForm" data-args="[<?= htmlspecialchars(json_encode($m)) ?>]">수정</button>
+                            <form method="post" action="/admin/menus/<?= $m['id'] ?>/delete" class="d-inline" data-confirm-native="삭제?">
                                 <?= csrf_field() ?>
                                 <button class="btn btn-xs btn-outline-danger btn-sm">삭제</button>
                             </form>
@@ -89,7 +89,7 @@
                     </div>
                     <div class="d-flex gap-2">
                         <button type="submit" class="btn btn-primary btn-sm">저장</button>
-                        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="resetForm()">초기화</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-action="resetForm">초기화</button>
                     </div>
                 </form>
             </div>
@@ -99,7 +99,7 @@
 
 <?= $this->endSection() ?>
 <?= $this->section('scripts') ?>
-<script>
+<script <?= csp_script_nonce() ?>>
 function fillEditForm(m) {
     document.getElementById('formTitle').textContent = '메뉴 수정';
     document.getElementById('menuForm').action = '/admin/menus/' + m.id + '/edit';
@@ -145,6 +145,11 @@ document.querySelectorAll('.btn-move').forEach(btn => {
             }
         });
     });
+});
+
+registerActions({
+    fillEditForm: fillEditForm,
+    resetForm: resetForm,
 });
 </script>
 <?= $this->endSection() ?>

@@ -51,7 +51,7 @@
 <?= $this->endSection() ?>
 <?= $this->section('scripts') ?>
 <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@31.3.4/dist/ag-grid-community.noStyle.min.js"></script>
-<script>
+<script <?= csp_script_nonce() ?>>
 (function () {
     var STATUS_BADGE = {
         pending:             'secondary',

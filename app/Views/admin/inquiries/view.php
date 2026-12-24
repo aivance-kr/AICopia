@@ -59,7 +59,7 @@ $mailtoSubject = 'Re: ' . ($inquiry['subject'] ?: $inquiry['name'] . '님 문의
     </div>
 </div>
 
-<script>
+<script <?= csp_script_nonce() ?>>
 (function () {
     var btn    = document.getElementById('btnSuggestReply');
     var wrap   = document.getElementById('replyDraftWrap');
