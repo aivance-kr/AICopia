@@ -166,7 +166,9 @@
             <a href="/admin/settings/theme"   class="nav-link <?= str_starts_with($uri, 'admin/settings/theme') ? 'active' : '' ?>"><i class="bi bi-palette me-2"></i>테마 관리</a>
             <a href="/admin/settings/oauth"   class="nav-link <?= $uri === 'admin/settings/oauth' ? 'active' : '' ?>"><i class="bi bi-people me-2"></i>소셜 로그인</a>
             <a href="/admin/schedule"         class="nav-link <?= str_starts_with($uri, 'admin/schedule') ? 'active' : '' ?>"><i class="bi bi-clock-history me-2"></i>배치 작업</a>
+            <?php if (empty($isDemo)): ?>
             <a href="/admin/backup"           class="nav-link <?= str_starts_with($uri, 'admin/backup') ? 'active' : '' ?>"><i class="bi bi-hdd-stack me-2"></i>백업/복원</a>
+            <?php endif; ?>
         </div>
 
         <div class="nav-section mt-3">사이트</div>
@@ -274,6 +276,9 @@
     </div>
     <?php endif; ?>
 
+    <?php if (! empty($isDemo)): ?>
+    <div class="alert alert-info py-2 small">데모 사이트입니다. 회원 정보·사이트 설정 변경, 백업, 메일, AI, 외부 연동은 사용할 수 없습니다.</div>
+    <?php endif; ?>
     <?= $this->renderSection('content') ?>
 </div>
 
