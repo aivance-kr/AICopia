@@ -73,7 +73,7 @@
                             </td>
                             <td>
                                 <?php if (!empty($p['primary_image'])): ?>
-                                <img src="<?= base_url($p['primary_image']) ?>" width="40" height="40"
+                                <img src="<?= esc($p['primary_image'], 'attr') ?>" width="40" height="40"
                                      class="rounded" style="object-fit:cover">
                                 <?php else: ?>
                                 <div class="bg-light rounded d-flex align-items-center justify-content-center"
