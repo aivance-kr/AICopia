@@ -60,7 +60,7 @@ class ProductQnaSeeder extends Seeder
         };
 
         $u = function (int $idx) use ($memberIds): int {
-            return $memberIds[$idx % count($memberIds)];
+            return (int) $memberIds[$idx % count($memberIds)];
         };
 
         $qnas = [
