@@ -1,0 +1,96 @@
+# demo.sh 가 표준입력으로 넘겨 실행한다. 비밀값은 demo.sh 가 환경변수로만 전달하고 여기에는 이름만 둔다.
+name: demo-copia
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  # no-new-privileges 는 켜지 않는다. 서버의 snap 도커에서는 켜면 컨테이너가 시작하지 못한다(AppArmor 프로필 전환 거부).
+  # 대신 cap_drop ALL 로 두고, 앱 이미지에서 setuid 파일을 없앴다(Dockerfile).
+  # 재부팅 뒤 방화벽 규칙 없이 혼자 살아나지 않게 한다
+  restart: "no"
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  app:
+    <<: *hardening
+    image: aivance-demo/copia:${DEMO_SHA:?}
+    user: www-data
+    ports: ["127.0.0.1:${DEMO_PORT:?}:8080"]
+    networks: [front, back]
+    # 외부 이름 조회를 막는다. Docker 내장 DNS 는 호스트가 대신 조회해 방화벽을 지나친다
+    dns: [127.0.0.1]
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      # Apache 를 띄우는 sh 가 점이 든 환경변수를 버리므로 CI4 의 밑줄 표기를 쓴다
+      CI_ENVIRONMENT: production
+      app_baseURL: "https://${DEMO_DOMAIN:?}/"
+      # 로그인 뒤 주소에 /index.php 가 붙지 않게 한다
+      app_indexPage: ""
+      demo_enabled: "true"
+      # PG·소셜 로그인·메일·AI·Slack·네이버 키는 넣지 않는다. DBDriver 도 넣지 않는다(타임존 드라이버가 꺼진다)
+      # 접속은 항상 HTTPS 다. 로그인 쿠키가 http 요청에 실리지 않게 한다
+      cookie_secure: "true"
+      database_default_hostname: db
+      database_default_database: demo
+      database_default_username: demo
+      database_default_password: "${DB_PASSWORD:?}"
+      encryption_key: "${ENCRYPTION_KEY:?}"
+    volumes:
+      - writable:/app/writable
+      - uploads:/app/public/uploads
+    tmpfs:
+      - /tmp:size=128m,mode=1777,noexec,nosuid,nodev
+      - /var/run/apache2:size=1m,uid=33,gid=33,mode=0755,noexec,nosuid,nodev
+      - /app/writable/session:size=32m,uid=33,gid=33,mode=0700,noexec,nosuid,nodev
+      - /app/writable/cache:size=64m,uid=33,gid=33,mode=0700,noexec,nosuid,nodev
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 1.0
+    pids_limit: 100
+
+  db:
+    <<: *hardening
+    image: mysql:8.4
+    user: mysql
+    command: ["--performance-schema=OFF", "--innodb-buffer-pool-size=128M", "--max-connections=40", "--skip-log-bin", "--mysqlx=OFF", "--local-infile=OFF"]
+    networks: [back]
+    dns: [127.0.0.1]
+    environment:
+      MYSQL_DATABASE: demo
+      MYSQL_USER: demo
+      MYSQL_PASSWORD: "${DB_PASSWORD:?}"
+      MYSQL_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:?}"
+    volumes:
+      - db:/var/lib/mysql
+    tmpfs:
+      - /tmp:size=128m,mode=1777,noexec,nosuid,nodev
+      - /var/run/mysqld:size=1m,uid=999,gid=999,mode=0755,noexec,nosuid,nodev
+    mem_limit: 640m
+    memswap_limit: 640m
+    cpus: 1.0
+    pids_limit: 150
+    healthcheck:
+      # 초기화용 임시 서버는 TCP 를 열지 않으므로 TCP 로 확인해야 준비 완료를 뜻한다
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql -h127.0.0.1 -udemo demo -e 'SELECT 1' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+networks:
+  # 브리지 이름과 서브넷은 demo.sh 방화벽 규칙과 짝이다. 바꾸면 앱→DB 가 막히거나 규칙이 안 걸린다
+  front:
+    driver_opts: { com.docker.network.bridge.name: br-demo-copia }
+    ipam: { config: [{ subnet: "${DEMO_NET:?}.0/28" }] }
+  back:
+    internal: true
+    driver_opts: { com.docker.network.bridge.name: br-demo-copiab }
+    ipam: { config: [{ subnet: "${DEMO_NET:?}.16/28" }] }
+
+volumes:
+  db:
+  writable:
+  uploads:

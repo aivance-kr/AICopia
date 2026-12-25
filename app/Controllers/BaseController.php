@@ -78,7 +78,7 @@ class BaseController extends Controller
 
         $categories = $isAdmin ? [] : new CategoryModel()->getTree();
 
-        $this->viewData = ['settings' => $settings, 'menus' => $menus, 'authUser' => $authUser, 'unreadInquiries' => $unreadInquiries, 'unansweredQna' => $unansweredQna, 'lowStockCount' => $lowStockCount, 'pendingOrders' => $pendingOrders, 'subLeftBanners' => $subLeftBanners, 'activePopups' => $activePopups, 'cartCount' => $cartCount, 'categories' => $categories];
+        $this->viewData = ['isDemo' => config(\Config\Demo::class)->enabled, 'settings' => $settings, 'menus' => $menus, 'authUser' => $authUser, 'unreadInquiries' => $unreadInquiries, 'unansweredQna' => $unansweredQna, 'lowStockCount' => $lowStockCount, 'pendingOrders' => $pendingOrders, 'subLeftBanners' => $subLeftBanners, 'activePopups' => $activePopups, 'cartCount' => $cartCount, 'categories' => $categories];
     }
 
     protected function getUserRole(): string

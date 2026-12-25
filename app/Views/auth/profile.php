@@ -43,9 +43,11 @@ $showInfoTab     = ! $showPasswordTab && ! $showWithdrawTab;
             <a class="nav-link <?= $showPasswordTab ? 'active' : '' ?>" href="/auth/profile?tab=password">비밀번호 변경</a>
         </li>
         <?php endif; ?>
+        <?php if (empty($isDemo)): ?>
         <li class="nav-item">
             <a class="nav-link text-danger <?= $showWithdrawTab ? 'active' : '' ?>" href="/auth/profile?tab=withdraw">회원 탈퇴</a>
         </li>
+        <?php endif; ?>
     </ul>
 
     <?php if ($showInfoTab): ?>
