@@ -9,6 +9,18 @@ use App\Models\SettingModel;
 
 class WelcomeController extends BaseController
 {
+    private const array BOOL_KEYS = [
+        'welcome_show_hero', 'welcome_show_categories', 'welcome_show_featured',
+        'welcome_show_new', 'welcome_show_discount', 'welcome_show_bottom_banner',
+    ];
+
+    private const array VALUE_KEYS = [
+        'store_homepage',
+        'welcome_featured_title', 'welcome_featured_count',
+        'welcome_new_title', 'welcome_new_count',
+        'welcome_discount_title', 'welcome_discount_count',
+    ];
+
     private readonly SettingModel $settingModel;
 
     public function __construct()
@@ -26,15 +38,14 @@ class WelcomeController extends BaseController
 
     public function update(): \CodeIgniter\HTTP\RedirectResponse
     {
-        $post = $this->request->getPost();
-        unset($post[csrf_token()]);
+        // 이 화면의 키만 저장한다. 그대로 저장하면 메일·결제·AI 같은 다른 설정까지 바꿀 수 있다.
+        $post = array_intersect_key(
+            (array) $this->request->getPost(),
+            array_flip([...self::BOOL_KEYS, ...self::VALUE_KEYS]),
+        );
 
-        $boolKeys = [
-            'welcome_show_hero', 'welcome_show_categories', 'welcome_show_featured',
-            'welcome_show_new', 'welcome_show_discount', 'welcome_show_bottom_banner',
-        ];
-        foreach ($boolKeys as $k) {
-            $post[$k] ??= '0';
+        foreach (self::BOOL_KEYS as $key) {
+            $post[$key] ??= '0';
         }
 
         $this->settingModel->saveSettings($post, 'welcome');

@@ -35,7 +35,7 @@
                 $oauthNaver  = ($settings['oauth_enabled_naver']  ?? '1') === '1';
                 $oauthKakao  = ($settings['oauth_enabled_kakao']  ?? '1') === '1';
                 $oauthGoogle = ($settings['oauth_enabled_google'] ?? '1') === '1';
-                $hasOauth    = $oauthNaver || $oauthKakao || $oauthGoogle;
+                $hasOauth    = empty($isDemo) && ($oauthNaver || $oauthKakao || $oauthGoogle);
                 ?>
 
                 <?php if ($hasOauth): ?>
@@ -89,7 +89,11 @@
                 <?php endif; ?>
 
                 <div class="text-center mt-4 small">
+                    <?php if (empty($isDemo)): ?>
                     <a href="/auth/register" class="text-decoration-none">회원가입</a>
+                    <?php else: ?>
+                    <span class="text-muted">데모 사이트에서는 회원가입과 소셜 로그인을 사용할 수 없습니다.</span>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>

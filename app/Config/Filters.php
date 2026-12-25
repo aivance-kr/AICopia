@@ -17,6 +17,7 @@ class Filters extends BaseConfig
         'secheaders' => \App\Filters\SecurityHeadersFilter::class,
         'pwchange'   => \App\Filters\ForcePasswordChangeFilter::class,
         'accountstate' => \App\Filters\AccountStateFilter::class,
+        'demoguard'    => \App\Filters\DemoGuardFilter::class,
     ];
 
     public array $globals = [
@@ -32,5 +33,25 @@ class Filters extends BaseConfig
     ];
 
     public array $methods = [];
-    public array $filters = [];
+
+    /**
+     * 데모 모드(demo.enabled)에서만 막히는 경로. 평소에는 필터가 바로 통과시킨다.
+     */
+    public array $filters = [
+        'demoguard' => ['before' => [
+            // 가입·소셜 로그인·메일 인증·탈퇴·재입고 메일 알림
+            'auth/register', 'auth/verify*', 'auth/resend', 'auth/social/*', 'auth/withdraw', 'shop/*/restock-alert',
+            // 외부 PG 콜백과 취소
+            'payment/callback/*', 'admin/orders/*/pg-cancel',
+            // 백업·복원, 테마 설치, 메일 시험·발송
+            'admin/backup*', 'admin/settings/theme/upload', 'admin/settings/smtp-test', 'admin/users/*/resend-verify',
+            // AI·네이버·외부 이미지 호출
+            'admin/products/naver-search', 'admin/products/import-image', 'admin/products/suggest-category',
+            'admin/products/generate-description', 'admin/products/extract-from-image',
+            'admin/products/image/*/remove-bg', 'admin/sales/ai-report', 'admin/inquiries/*/suggest-reply',
+            'admin/qna/*/suggest-answer',
+        ]],
+        // 화면은 열고 저장만 막는다
+        'demoguard:write' => ['before' => ['admin/settings*', 'admin/schedule*', 'admin/users*', 'auth/profile']],
+    ];
 }

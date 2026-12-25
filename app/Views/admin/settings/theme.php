@@ -5,6 +5,7 @@
 
 <div style="max-width:720px">
 
+    <?php if (empty($isDemo)): ?>
     <!-- 업로드 카드 -->
     <div class="card border-0 shadow-sm mb-4">
         <div class="card-body p-4">
@@ -55,6 +56,9 @@
             </div>
         </div>
     </div>
+    <?php else: ?>
+    <div class="alert alert-secondary small">데모 사이트에서는 테마를 업로드하거나 바꿀 수 없습니다.</div>
+    <?php endif; ?>
 
     <p class="text-muted small mb-3">설치된 테마 목록 — 직접 폴더를 추가해도 자동으로 표시됩니다.</p>
 
@@ -147,6 +151,7 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
+<?php if (empty($isDemo)): ?>
 <script <?= csp_script_nonce() ?>>
 (function () {
     // PHP에서 현재 설치된 테마 이름 목록 전달
@@ -190,4 +195,5 @@
     });
 })();
 </script>
+<?php endif; ?>
 <?= $this->endSection() ?>

@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+vendor
+writable/*
+public/uploads/*
+.claude
+.worktrees
+node_modules
+build
+.trail
+tmp
